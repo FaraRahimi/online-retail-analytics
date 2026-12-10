@@ -392,6 +392,80 @@ Built by `databricks/04_star_schema.py`; diagram and query rules in
   13 seen in silver. Customer 12745's second country (EIRE) is on one manual adjustment line
   only, and adjustments are not in the fact (decision M2).
 
+## Customer lifecycle
+
+**Question:** which customers are worth protecting, which are slipping, and how do customers
+move between groups from one quarter to the next? It tests the team's belief that "the best
+customers stay loyal on their own", and hypothesis H1.
+
+**Decisions:**
+
+- **Snapshots** (D2): 2010-12-31, 2011-03-31, 2011-06-30 and 2011-09-30, each looking back 12
+  months, so every snapshot holds one full Christmas.
+- **Seven groups from recency and frequency, with fixed rules** (D1, C1). Recency: recent (90 days
+  or less since the last order), cooling (91 to 180), quiet (181 to 365). Frequency: orders
+  (invoices) in the 12 months.
+
+  | Rank | Group | Rule |
+  |---|---|---|
+  | 1 | Champions | recent, 6+ orders |
+  | 2 | Loyal | recent with 2 to 5 orders, or cooling with 6+ |
+  | 3 | New | first order ever in the last 90 days |
+  | 3 | Occasional | the rest of recent and cooling |
+  | 4 | At risk | quiet, 2+ orders |
+  | 5 | Dormant | quiet, 1 order |
+  | 6 | Lapsed | no order in the last 12 months, but bought before |
+
+  Spend is not used to assign a group; it is reported per group, which shows which group is
+  worth protecting.
+- **Everyone who has ever ordered is in every later snapshot** (C2), so leaving shows up as a
+  move into Lapsed instead of a customer disappearing. Guests (customer `-1`) are left out: they
+  cannot be followed over time.
+- **Large-order customers are kept, flagged, and the result is run with and without them** (D3,
+  C3). Flag: median invoice value of £1,000 or more over the whole period (184 customers, 19.7%
+  of known-customer revenue). The median, so one big order does not flag a shop customer.
+
+**H1, restated before any result (and why).** As first written, H1 ("most customers who leave
+the top group drop one group first") cannot fail with these rules: a Champion ordered within 90
+days, so one quarter later their last order is at most about 182 days back. They can reach At
+risk only on a day or two at the boundary, and never Dormant or Lapsed. Every fall passes
+through Loyal or Occasional by construction, so a "yes" would test the rules, not the customers.
+The question the team actually needs answered is what happens **after** that first step:
+
+- **H1 (restated):** of Champions who drop one step, more fall further in the next quarter than
+  climb back to Champions on their own. If so, the one-step drop is an early warning worth acting
+  on. If more climb back, the drop is mostly noise and needs no campaign.
+
+**The team's belief, as a test written before the result:** "the best customers stay loyal on
+their own" holds if at least 75% of Champions are still Champions two quarters later; it is
+rejected below 60%; in between, it holds only in part. (No campaign data exists, so "on their
+own" means "as observed".)
+
+**The Christmas trap:** the 12-month window keeps Christmas out of frequency and spend, but not
+out of recency (median days since the last order: 66 at 2010-12-31, 122 at 2011-03-31). The
+main result therefore uses the two non-Christmas moves (March to June, June to September); the
+December-to-March move is reported with that warning.
+
+**Expected (written and committed before the lifecycle code existed):**
+
+- Every customer with a first order on or before a snapshot is in exactly one group at that
+  snapshot; no one else is.
+- Active customers (at least one order in the 12 months) and repeat purchase rate (KPI 2: 2+
+  orders / active), from the profile:
+
+  | Snapshot | Active customers | With 2+ orders | Repeat purchase rate |
+  |---|---|---|---|
+  | 2010-12-31 | 4,205 | 2,793 | 66.4% |
+  | 2011-03-31 | 4,318 | 2,747 | 63.6% |
+  | 2011-06-30 | 4,313 | 2,762 | 64.0% |
+  | 2011-09-30 | 4,363 | 2,760 | 63.3% |
+
+- Per snapshot, the groups' spend adds up to the fact table's known-customer revenue in that
+  12-month window, exactly.
+- 184 customers carry the large-order flag, at every snapshot.
+- Every move between two snapshots starts and ends in a group: the movement table adds up to the
+  customers of the earlier snapshot.
+
 ## How to reproduce
 
 Requirements: Python 3, MySQL 8 or later (`brew install mysql`, then
