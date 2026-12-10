@@ -337,6 +337,41 @@ Every difference, including two fixed earlier in the pipeline, is in
 [`docs/reconciliation/issue_log.md`](docs/reconciliation/issue_log.md); the summary and the
 full day-by-metric table are in the same folder.
 
+## Reporting model (star schema)
+
+Silver is built to be correct; the star schema is built to be asked questions. One fact table of
+order lines in the middle, four dimension tables around it, each joined by one key, so the
+obvious query gives the right answer for a person, a dashboard or Genie.
+
+**Decisions:**
+
+- **Grain: one fact row per order line** (one product on one invoice), the finest the data has,
+  so any other view can be added up from it.
+- **Product lines only** (sales and cancellations) in the fact table. Every KPI uses product
+  lines only, so `SUM(revenue)` is right by default; postage, fees and adjustments stay in
+  silver. Kept in, forgetting one filter would add £433,411 of postage to "revenue".
+- **An unknown member for missing customers:** customer `-1`, "Guest or unknown". With an empty
+  key, any report joining to customers would silently lose 227,089 lines and £2,568,806 (13.6%
+  of revenue).
+- **One row per product and per customer, with the most frequent value** where it changed over
+  time (596 products renamed, 13 customers seen with two countries); a tie goes to the most
+  recent value. The fact table still holds each line's own country. Rejected: the latest value
+  (a name used for one week can replace one used for two years) and keeping the full history
+  (no business question needs old product names).
+
+**Expected (written and committed before the star-schema code existed):**
+
+| Table | Grain | Key | Expected rows |
+|---|---|---|---|
+| `fact_order_lines` | one product order line | `line_id` | 1,021,268, total revenue £18,927,399.067 |
+| `dim_customer` | one customer | `customer_id` | 5,876 (5,875 customers + the unknown member) |
+| `dim_product` | one stock code | `stock_code` | 4,738 |
+| `dim_date` | one calendar day | `date` | 739 |
+| `dim_country` | one country | `country` | 43 |
+
+And for every table: 0 duplicate keys. For the fact table: 0 orphans (every key found in its
+dimension), 0 empty keys, and per day the same lines and revenue as silver's product lines.
+
 ## How to reproduce
 
 Requirements: Python 3, MySQL 8 or later (`brew install mysql`, then
