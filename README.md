@@ -2,8 +2,8 @@
 
 **Status: in progress.** The source database (MySQL) and the Databricks lakehouse (bronze,
 silver, gold) and the star schema are built and reconciled day by day with 0 unexplained
-differences; the customer lifecycle and revenue driver questions are answered. Self-service (dashboard and
-Genie) is next. The answer, findings and recommendations will go at the top of this page
+differences; the customer lifecycle and revenue driver questions are answered. Self-service
+(dashboard and Genie) is in progress: its 40 test questions and their answers are written. The answer, findings and recommendations will go at the top of this page
 when the analysis is done.
 
 An end-to-end analytics project on about 1 million real order lines from a UK online
@@ -53,6 +53,7 @@ believable.
   drivers.)*
 - **H3 (self-service).** The assistant answers simple totals well, but fails more often on
   questions that need a business rule (net revenue, cancellations, active customers).
+  *(Test fixed before Genie was asked: see Self-service.)*
 
 **Out of scope:** profit (no cost data), marketing campaign results (no campaign data exists
 in this dataset), web traffic and conversion (no website data), individual product pricing.
@@ -664,6 +665,81 @@ predicted worst, because revenue falls away inside the month as Christmas approa
 month term cannot capture; London weather stands in for the weather of all UK customers; two
 years give only two of each month, so each month's effect rests on about 50 days.
 
+## Self-service (dashboard and Genie)
+
+**Question:** can the marketing team answer routine data questions themselves, and how far can
+they trust the answers? A dashboard answers the questions the team already knows it will ask.
+[Genie](https://docs.databricks.com/aws/en/genie/) is for the rest: a question typed in plain
+English, which Genie turns into SQL, runs, and answers with a table. It tests hypothesis H3:
+the assistant answers simple totals well, but fails more often on questions that need a
+business rule.
+
+**Decisions:**
+
+- **The dashboard is built from a script, and its definition is kept in this repo,** like every
+  other step: it can be rebuilt exactly and reviewed line by line. Three pages: revenue,
+  customer groups, revenue drivers. Every number on it is checked against this README.
+- **Genie sees the business tables only:** the star schema (`fact_order_lines` and its four
+  dimensions), `gold_daily_revenue` and the five customer lifecycle tables, 11 tables in all,
+  each with table and column descriptions. Not bronze, silver or the reference files: more
+  tables would mean more ways to be wrong (removed rows, postage lines, raw stock codes).
+- **Two rounds, the same 40 questions.** Round 1 gives Genie the table and column descriptions
+  only, which is what a team has on day one. Round 2 adds written instructions and example SQL
+  for the business rules. Round 1 tests H3; round 2 shows how much writing the rules down fixes.
+
+**The test, written and committed before the Genie space existed:**
+
+- **40 questions** in [`genie/questions.csv`](genie/questions.csv): 20 simple (a total, a count,
+  a top item, read straight from one obvious column) and 20 that need a business rule. Each has
+  the SQL that answers it correctly and the answer, worked out by
+  `scripts/08_ground_truth.py`, then checked by hand: against numbers already in this README
+  (Champions' 62.9% of spend, the £2,568,806 from guests, the 2.43% cancellation rate) or by a
+  second query written a different way.
+- **The business rules the 20 rule questions need:**
+  - gross sales leave cancellations out, and a cancellation is not an order;
+  - guests (customer `-1`) are not customers, and 23 customers only ever cancelled, so they
+    never placed an order;
+  - active customers exclude Lapsed;
+  - lifecycle numbers are read at one snapshot date, and three tables hold two populations
+    (all customers and without large-order customers), so adding up both counts everyone twice;
+  - daily averages use trading days only (the shop is closed on Saturdays, bank holidays and
+    24 to 31 December);
+  - "outside the UK" uses the country on the order line, not the customer's home country.
+- **Grading:** counts and dates must match exactly; money to the pound (a cancellation total
+  counts with either sign); percentages to 0.1 point (0.6326 and 63.26% are the same answer);
+  temperature to 0.1 degree; names ignore letter case, with listed alternatives (Ireland or
+  EIRE). For a "which" question the right item must come first. A script proposes each
+  verdict; every answer is then read by hand, and each wrong one gets one failure type:
+  **wrong rule, wrong table, wrong filter or date, misread question, or no answer.**
+- **Each question is asked once per round, in a new conversation,** so an earlier answer cannot
+  help a later one. Genie can answer the same question differently on a second try; that is
+  noted as a limitation, not averaged away.
+
+**The H3 test:** accuracy = correct answers / 20, separately for simple and rule questions, in
+round 1.
+
+- **H3 holds** if simple accuracy is at least 20 points above rule accuracy (4 questions of 20).
+- **H3 is rejected** if rule accuracy is equal to or above simple accuracy.
+- In between, H3 holds only in part. With 20 questions per type, one question is 5 points, so a
+  gap below 20 points could be chance.
+
+**Round 2 is worth it** if rule accuracy rises by at least 20 points and simple accuracy falls by
+no more than one question.
+
+**Expected:** round 1 simple 80% to 95%, rule 40% to 65%; round 2 rule 75% or more. The rule
+questions most likely to fail in round 1, and how (each wrong answer below was computed, so a
+grader can recognise it):
+
+| Question | Correct answer | Likely wrong answer, and why |
+|---|---|---|
+| R05 customers who placed an order | 5,852 | 5,875 or 5,876: counts the customer table, including those who only cancelled, or the guest row |
+| R04 customers who ordered in 2011 | 4,213 | 4,231: counts the guest row and customers who only cancelled |
+| R14 average daily revenue in 2011 | £31,625 | £26,278: averages over all 343 calendar days, closed days included |
+| R10 repeat purchase rate | 63.26% | 63.54% (the other population) or both rows side by side |
+| R12 customers who moved down | 1,630 | another snapshot pair, or all pairs added up |
+| R17 share of revenue outside the UK | 14.57% | 14.25%: uses the customer's home country |
+| R20 biggest group of active customers | Loyal | Lapsed: the biggest group overall, but not active |
+
 ## How to reproduce
 
 Requirements: Python 3, MySQL 8 or later (`brew install mysql`, then
@@ -722,16 +798,20 @@ yours needs a password, add `-p` to each `mysql` command; never commit a passwor
    .venv/bin/python scripts/04_run_notebook.py 05_customer_lifecycle
    .venv/bin/python scripts/07_lifecycle_charts.py
    ```
-10. Run the revenue drivers notebook (writes its outputs and the two charts):
-    ```bash
-    .venv/bin/jupyter nbconvert --to notebook --execute --inplace analysis/06_revenue_drivers.ipynb
-    ```
 9. Reconcile MySQL, bronze, silver, gold and the star schema day by day (exits with an error if any difference
    is unexplained), and test that the check catches planted errors:
    ```bash
    .venv/bin/python scripts/06_reconcile.py
    .venv/bin/python scripts/06_reconcile.py --self-test
    ```
+10. Run the revenue drivers notebook (writes its outputs and the two charts):
+    ```bash
+    .venv/bin/jupyter nbconvert --to notebook --execute --inplace analysis/06_revenue_drivers.ipynb
+    ```
+11. Work out the correct answers to the 40 Genie test questions:
+    ```bash
+    .venv/bin/python scripts/08_ground_truth.py
+    ```
 
 ## Data source
 
@@ -757,6 +837,7 @@ scripts/
   05_fetch_reference_data.py   London weather and England bank holidays, landed as files
   06_reconcile.py              day-by-day reconciliation of every hop, key check, self-test
   07_lifecycle_charts.py       the two customer-lifecycle charts in docs/charts/
+  08_ground_truth.py           the correct answer to each Genie test question, from SQL
 sql/mysql/
   01_schema.sql        database online_retail and table raw_order_lines, comments per column
   02_load.sql          LOAD DATA from the CSV, empty fields to NULL, warning count
@@ -768,7 +849,7 @@ databricks/
   03_gold_daily.py     gold_daily_revenue: one row per day, weather, bank holidays, checks
   04_star_schema.py    fact_order_lines and 4 dimensions, declared keys, checks
   05_customer_lifecycle.py  customer groups at 4 snapshots, movement, KPIs 2 and 3, H1 test
-genie/                 the 40 test questions and their checked answers (later)
+genie/questions.csv    the 40 Genie test questions, their ground-truth SQL and answers
 analysis/
   06_revenue_drivers.ipynb   four models, leave-one-month-out test, effects in pounds, checks
 docs/reconciliation/   issue log, summary and the day-by-metric result
