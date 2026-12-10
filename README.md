@@ -1,15 +1,48 @@
 # Online Retail Analytics: customer lifecycle and revenue drivers
 
-**Status: in progress.** The source database (MySQL) and the Databricks lakehouse (bronze,
-silver, gold) and the star schema are built and reconciled day by day with 0 unexplained
-differences; the customer lifecycle and revenue driver questions are answered. Self-service
-(dashboard and Genie) is in progress: its 40 test questions and their answers are written. The answer, findings and recommendations will go at the top of this page
-when the analysis is done.
-
 An end-to-end analytics project on about 1 million real order lines from a UK online
 retailer: from a MySQL source database, through a Databricks lakehouse (PySpark, Delta
 tables), to a customer lifecycle analysis, a model of what drives daily revenue, a dashboard
 and a natural-language assistant the business can query, tested for accuracy.
+
+## The answer
+
+For the Head of E-commerce of a UK online giftware shop, from 1,021,268 real product order lines
+(December 2009 to December 2011), checked day by day from the source database to the reporting
+tables with 0 unexplained differences. The one-page version is [the memo](docs/memo.md).
+
+1. **Customers: the best customers do not stay loyal on their own, and the biggest leak is the
+   Loyal group.** Champions are 14% of customers and bring 63% of 12-month spend, but one in four
+   leaves the top group within six months, and a Champion's first step down is a warning: more
+   fall further (58) than come back (42). Half of Loyal customers drop a group every quarter,
+   with £1.25M of spend moving down in two quarters. Christmas newcomers return half as often as
+   other newcomers (20% against 40% to 43%).
+   **Recommendation:** spend retention money on Champions at their first step down, a "next
+   order" programme for Loyal customers and a January follow-up for Christmas newcomers, each
+   with a random holdout group so its effect can be measured.
+   [Details](#customer-lifecycle)
+2. **Revenue drivers: sales follow the calendar, not the weather.** Tested on months it never
+   saw, a calendar model cut the forecast error from 47.7% to 32.6%; weather cut it by 0.26 points
+   more. A November day brings 2.6 times a February day, Sunday 55% less than Thursday, and the
+   days around bank holidays about 25% less. Rain may add about 10%, not robustly.
+   **Recommendation:** start the Christmas push in September, compare results on the same
+   weekday, and do not build weather-triggered campaigns.
+   [Details](#revenue-drivers)
+3. **Self-service: the team can answer routine questions with Genie once the business rules are
+   written in.** On 40 questions checked in SQL beforehand, Genie got 95% of simple questions
+   right but only 65% of questions that need a business rule (cancellations, closed days,
+   customer populations); twelve lines of written rules raised those to 100%, while two simple
+   questions slipped. A [three-page dashboard](#self-service-dashboard-and-genie) covers the
+   questions the team already knows it will ask.
+   **Recommendation:** write the rules in before handing Genie over, read the SQL for anything
+   about customers or averages, and rerun the 40 test questions after every change.
+   [Details](#self-service-dashboard-and-genie)
+
+**What was built:** a MySQL source database, a Databricks lakehouse (bronze, silver, gold, in
+PySpark and Delta tables), a day-by-day reconciliation across every layer with a self-test, a
+star schema with declared keys, a customer lifecycle analysis at four snapshots, a regression
+of daily revenue tested month by month, a dashboard and a Genie space with a 40-question
+evaluation. Every expected result was written down and committed before the code that tested it.
 
 ## The brief
 
@@ -53,7 +86,7 @@ believable.
   drivers.)*
 - **H3 (self-service).** The assistant answers simple totals well, but fails more often on
   questions that need a business rule (net revenue, cancellations, active customers).
-  *(Test fixed before Genie was asked: see Self-service.)*
+  *(Test fixed before Genie was asked. Held: see Self-service.)*
 
 **Out of scope:** profit (no cost data), marketing campaign results (no campaign data exists
 in this dataset), web traffic and conversion (no website data), individual product pricing.
@@ -112,7 +145,7 @@ both ways shows whether the conclusion depends on them.
   non-product stock codes; bad-debt adjustments; zero and negative prices; partial first and
   last quarters.
 
-## Architecture (planned)
+## Architecture
 
 1. **Source system:** the raw order lines in MySQL, as the shop's operational database.
 2. **Lakehouse:** Databricks, in three Delta layers built with PySpark:
@@ -740,6 +773,76 @@ grader can recognise it):
 | R17 share of revenue outside the UK | 14.57% | 14.25%: uses the customer's home country |
 | R20 biggest group of active customers | Loyal | Lapsed: the biggest group overall, but not active |
 
+### Result
+
+**The dashboard** is built and published by `scripts/11_dashboard.py`; its definition is
+[`dashboards/online_retail.lvdash.json`](dashboards/online_retail.lvdash.json) and can be
+imported into any Databricks workspace. Three pages: Revenue (four headline numbers, net revenue
+by month, top products, top countries outside the UK), Customer groups (four headline numbers,
+customers per group at each snapshot, KPI 3 retention, where dropping Champions went) and
+Revenue drivers (average trading day by month, weekday, around bank holidays, wet or dry, with
+the model result stated). Before publishing, the script runs all 11 dataset queries and checks
+seven headline numbers against this README (net revenue, customers who ordered, cancelled share,
+active customers, Champions, Champions' share of spend, repeat purchase rate): all match.
+
+**Genie:** answers in [`genie/round1_answers.csv`](genie/round1_answers.csv) and
+[`genie/round2_answers.csv`](genie/round2_answers.csv) (Genie's SQL, result and text for every
+question), the hand verdicts in [`genie/review.csv`](genie/review.csv), the scores in
+[`genie/summary.md`](genie/summary.md).
+
+| Question type | Round 1 (table descriptions only) | Round 2 (written rules added) |
+|---|---|---|
+| Simple (20) | 19, 95% | 18, 90% |
+| Business rule (20) | 13, 65% | 20, 100% |
+| **All 40** | **32, 80%** | **38, 95%** |
+
+**H3 holds, by the rule written beforehand.** On day one, simple questions scored 30 points
+above rule questions (the bar was 20). **Round 2 is worth it,** also by the rule written
+beforehand: rule questions rose 35 points (the bar was 20) and simple questions fell by one.
+
+**Why round 1 failed: seven of the eight wrong answers broke one of three business rules.**
+
+- **A cancellation is not an order** (R04, R05, R06). Genie counted customers who only ever
+  cancelled as customers who ordered (4,230 and 5,875 instead of 4,213 and 5,852), and divided
+  net revenue by all invoices, cancellations included, for an average order value of £422
+  instead of £506.
+- **The shop is closed on some days** (R14, R19). Daily averages included Saturdays, bank
+  holidays and Christmas week: £26,278 instead of £31,625 a day in 2011.
+- **Two populations in one table** (R07, R10). Genie returned both rows (all customers, and
+  without large-order customers) and either listed both or led with the wrong one.
+- **The eighth was a simple question** (S03): Genie found the EU countries with a text match on
+  "EU", which also matches the region "Europe outside the EU": 23 instead of 19.
+
+The wrong answers sounded as sure as the right ones ("The average daily revenue in 2011 was
+26,277.63"), so the text gives a reader no warning; only the SQL does. Of the seven failures
+predicted beforehand, four happened (R05, R10 and R14 with exactly the predicted number, R04 one
+off); R12, R17 and R20 were answered correctly, and R06, R07 and R19 failed without being
+predicted.
+
+**Round 2: twelve lines of rules and five example queries fixed every rule question, and broke
+two simple ones.** Genie applied the new rules where they did not belong: it left cancellation
+lines out when counting products sold (S02: 4,724 instead of 4,738, a defensible reading of
+"sold", so partly a flaw in the question) and used only trading days for a weather question
+(S18). Rules need a stated scope, and a set of test questions to rerun after every change:
+these two would have gone unnoticed without one.
+
+**Recommendations for the Head of E-commerce:**
+
+1. **Hand Genie to the team with the rules written in, not on day one.** With table
+   descriptions only, one rule question in three was wrong; with twelve lines of rules, none
+   were.
+2. **Trust totals, counts and top lists; read the SQL for anything about customers, orders,
+   daily averages or customer groups.** Those are where the rules live, and a wrong answer looks
+   exactly like a right one.
+3. **Keep these 40 questions as a test, and rerun them after every change to the instructions.**
+   Round 2 showed that a rule added to fix one question can break another.
+
+**Limitations:** each question was asked once per round, and Genie can answer differently on a
+second try; 20 questions per type means one question is 5 points; the round 2 example queries
+use the same patterns as some test questions (on other dates), so 100% is what writing the rules
+down achieves for questions the rules cover, not for every new kind of question; the dashboard's
+layout was built from a script and checked by its numbers, and still needs a reader's eye.
+
 ## How to reproduce
 
 Requirements: Python 3, MySQL 8 or later (`brew install mysql`, then
@@ -812,6 +915,21 @@ yours needs a password, add `-p` to each `mysql` command; never commit a passwor
     ```bash
     .venv/bin/python scripts/08_ground_truth.py
     ```
+12. Build, check and publish the dashboard (stops if a headline number differs from this README):
+    ```bash
+    .venv/bin/python scripts/11_dashboard.py
+    ```
+13. Test Genie: create the space, ask the 40 questions, add the written rules, ask again. Each
+    round takes about 15 minutes. Read every answer by hand into `genie/review.csv`, then score:
+    ```bash
+    .venv/bin/python scripts/09_genie_space.py --round 1
+    .venv/bin/python scripts/10_genie_eval.py ask --round 1
+    .venv/bin/python scripts/09_genie_space.py --round 2
+    .venv/bin/python scripts/10_genie_eval.py ask --round 2
+    .venv/bin/python scripts/10_genie_eval.py score
+    ```
+    Genie can answer the same question differently on another run, so your answers may differ
+    slightly from the saved ones.
 
 ## Data source
 
@@ -838,6 +956,9 @@ scripts/
   06_reconcile.py              day-by-day reconciliation of every hop, key check, self-test
   07_lifecycle_charts.py       the two customer-lifecycle charts in docs/charts/
   08_ground_truth.py           the correct answer to each Genie test question, from SQL
+  09_genie_space.py            the Genie space: round 1 tables only, round 2 adds the written rules
+  10_genie_eval.py             asks Genie the 40 questions, grades them, scores the rounds
+  11_dashboard.py              builds, checks and publishes the three-page dashboard
 sql/mysql/
   01_schema.sql        database online_retail and table raw_order_lines, comments per column
   02_load.sql          LOAD DATA from the CSV, empty fields to NULL, warning count
@@ -849,7 +970,14 @@ databricks/
   03_gold_daily.py     gold_daily_revenue: one row per day, weather, bank holidays, checks
   04_star_schema.py    fact_order_lines and 4 dimensions, declared keys, checks
   05_customer_lifecycle.py  customer groups at 4 snapshots, movement, KPIs 2 and 3, H1 test
-genie/questions.csv    the 40 Genie test questions, their ground-truth SQL and answers
+genie/
+  questions.csv        the 40 test questions, their ground-truth SQL and answers
+  space.json           what Genie sees: the 11 business tables
+  instructions.json    the written rules and example SQL added in round 2
+  round1_answers.csv   Genie's SQL, result and text answer per question (round 2 the same)
+  review.csv           the hand verdict and failure type for every answer
+  summary.md           accuracy by question type and round, H3 verdict
+dashboards/online_retail.lvdash.json   the dashboard definition (importable in Databricks)
 analysis/
   06_revenue_drivers.ipynb   four models, leave-one-month-out test, effects in pounds, checks
 docs/reconciliation/   issue log, summary and the day-by-metric result

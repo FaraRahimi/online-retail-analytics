@@ -1,0 +1,17 @@
+{
+  "title": "Online Retail: orders and customers",
+  "description": "Orders of a UK online giftware shop, 1 December 2009 to 9 December 2011, in pounds (GBP): order lines, products, customers, countries, days with weather and bank holidays, and customer groups at four quarter-end snapshots.",
+  "tables": [
+    "workspace.online_retail.dim_country",
+    "workspace.online_retail.dim_customer",
+    "workspace.online_retail.dim_date",
+    "workspace.online_retail.dim_product",
+    "workspace.online_retail.fact_order_lines",
+    "workspace.online_retail.gold_champion_paths",
+    "workspace.online_retail.gold_customer_snapshots",
+    "workspace.online_retail.gold_daily_revenue",
+    "workspace.online_retail.gold_repeat_purchase_rate",
+    "workspace.online_retail.gold_segment_movement",
+    "workspace.online_retail.gold_segment_retention"
+  ]
+}

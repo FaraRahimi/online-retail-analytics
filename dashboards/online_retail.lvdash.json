@@ -1,0 +1,1297 @@
+{
+  "datasets": [
+    {
+      "name": "ds_monthly",
+      "displayName": "Revenue by month",
+      "queryLines": [
+        "SELECT DATE_TRUNC('MONTH', date) AS month, SUM(gross_sales) AS gross_sales,\n",
+        "SUM(net_revenue) AS net_revenue\n",
+        "FROM workspace.online_retail.gold_daily_revenue GROUP BY 1\n"
+      ]
+    },
+    {
+      "name": "ds_kpis",
+      "displayName": "Headline numbers",
+      "queryLines": [
+        "SELECT -SUM(CASE WHEN is_cancellation THEN revenue END)\n",
+        "/ SUM(CASE WHEN NOT is_cancellation THEN revenue END) AS cancelled_share,\n",
+        "COUNT(DISTINCT CASE WHEN customer_id <> -1 AND NOT is_cancellation\n",
+        "THEN customer_id END) AS customers\n",
+        "FROM workspace.online_retail.fact_order_lines\n"
+      ]
+    },
+    {
+      "name": "ds_countries",
+      "displayName": "Top 10 countries outside the UK",
+      "queryLines": [
+        "SELECT c.country_name AS country, SUM(f.revenue) AS net_revenue\n",
+        "FROM workspace.online_retail.fact_order_lines f JOIN workspace.online_retail.dim_country c ON f.country = c.country\n",
+        "WHERE NOT c.is_uk GROUP BY 1 ORDER BY 2 DESC LIMIT 10\n"
+      ]
+    },
+    {
+      "name": "ds_products",
+      "displayName": "Top 10 products",
+      "queryLines": [
+        "SELECT p.description AS product, SUM(f.revenue) AS net_revenue\n",
+        "FROM workspace.online_retail.fact_order_lines f JOIN workspace.online_retail.dim_product p ON f.stock_code = p.stock_code\n",
+        "GROUP BY 1 ORDER BY 2 DESC LIMIT 10\n"
+      ]
+    },
+    {
+      "name": "ds_segments",
+      "displayName": "Customers per group and snapshot",
+      "queryLines": [
+        "SELECT DATE_FORMAT(snapshot_date, 'MMM yyyy') AS snapshot, snapshot_date, segment,\n",
+        "COUNT(*) AS customers, SUM(spend) AS spend\n",
+        "FROM workspace.online_retail.gold_customer_snapshots GROUP BY ALL\n"
+      ]
+    },
+    {
+      "name": "ds_latest",
+      "displayName": "Customer headline numbers, September 2011",
+      "queryLines": [
+        "SELECT COUNT_IF(s.is_active) AS active_customers,\n",
+        "COUNT_IF(s.segment = 'Champions') AS champions,\n",
+        "SUM(CASE WHEN s.segment = 'Champions' THEN s.spend END) / SUM(s.spend) AS champions_share,\n",
+        "MAX(r.repeat_purchase_rate) AS repeat_purchase_rate\n",
+        "FROM workspace.online_retail.gold_customer_snapshots s\n",
+        "JOIN workspace.online_retail.gold_repeat_purchase_rate r\n",
+        "ON r.snapshot_date = s.snapshot_date AND r.population = 'all customers'\n",
+        "WHERE s.snapshot_date = DATE'2011-09-30'\n"
+      ]
+    },
+    {
+      "name": "ds_retention",
+      "displayName": "Group retention (KPI 3)",
+      "queryLines": [
+        "SELECT segment, CONCAT(DATE_FORMAT(from_snapshot, 'MMM yyyy'), ' to ',\n",
+        "DATE_FORMAT(to_snapshot, 'MMM yyyy')) AS move,\n",
+        "customers, retention_rate\n",
+        "FROM workspace.online_retail.gold_segment_retention\n",
+        "WHERE population = 'all customers' AND segment IN ('Champions', 'Loyal', 'At risk')\n",
+        "ORDER BY from_rank, from_snapshot\n"
+      ]
+    },
+    {
+      "name": "ds_paths",
+      "displayName": "Where Champions went over two quarters",
+      "queryLines": [
+        "SELECT CONCAT(DATE_FORMAT(start_snapshot, 'MMM yyyy'), ' to ',\n",
+        "DATE_FORMAT(end_snapshot, 'MMM yyyy')) AS period, outcome, customers\n",
+        "FROM workspace.online_retail.gold_champion_paths\n",
+        "WHERE population = 'all customers' AND outcome <> 'stayed Champions twice'\n"
+      ]
+    },
+    {
+      "name": "ds_calendar",
+      "displayName": "Average trading day by month and weekday",
+      "queryLines": [
+        "SELECT DATE_FORMAT(date, 'MMMM') AS month_name, weekday, net_revenue\n",
+        "FROM workspace.online_retail.gold_daily_revenue WHERE is_trading_day AND weekday <> 'Saturday'\n"
+      ]
+    },
+    {
+      "name": "ds_weather",
+      "displayName": "Wet and dry trading days",
+      "queryLines": [
+        "SELECT CASE WHEN is_wet_day THEN 'Wet day (1 mm or more)' ELSE 'Dry day' END AS day_type,\n",
+        "net_revenue\n",
+        "FROM workspace.online_retail.gold_daily_revenue WHERE is_trading_day AND weekday <> 'Saturday'\n"
+      ]
+    },
+    {
+      "name": "ds_holidays",
+      "displayName": "Days around bank holidays",
+      "queryLines": [
+        "WITH d AS (\n",
+        "SELECT date, net_revenue, is_trading_day, weekday,\n",
+        "LEAD(is_bank_holiday) OVER (ORDER BY date) AS before_holiday,\n",
+        "LAG(is_bank_holiday) OVER (ORDER BY date) AS after_holiday\n",
+        "FROM workspace.online_retail.gold_daily_revenue)\n",
+        "SELECT CASE WHEN before_holiday THEN 'Day before a bank holiday'\n",
+        "WHEN after_holiday THEN 'Day after a bank holiday'\n",
+        "ELSE 'Other days' END AS day_type, net_revenue\n",
+        "FROM d WHERE is_trading_day AND weekday <> 'Saturday'\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "revenue",
+      "displayName": "Revenue",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "rev_title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Revenue\n",
+                "\n",
+                "Net revenue = product sales minus cancellations, in pounds. 1 December 2009 to 9 December 2011 (December 2011 is a part month). The shop is closed on Saturdays, bank holidays and 24 to 31 December."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_net",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_monthly",
+                  "fields": [
+                    {
+                      "name": "sum(net_revenue)",
+                      "expression": "SUM(`net_revenue`)"
+                    },
+                    {
+                      "name": "monthly(month)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `month`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(net_revenue)",
+                  "displayName": "Net revenue",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "GBP",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "period": {
+                  "fieldName": "monthly(month)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Net revenue"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_gross",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_monthly",
+                  "fields": [
+                    {
+                      "name": "sum(gross_sales)",
+                      "expression": "SUM(`gross_sales`)"
+                    },
+                    {
+                      "name": "monthly(month)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `month`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(gross_sales)",
+                  "displayName": "Gross sales",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "GBP",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "period": {
+                  "fieldName": "monthly(month)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Gross sales"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_cancelled",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "cancelled_share",
+                      "expression": "`cancelled_share`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "cancelled_share",
+                  "displayName": "Share of gross sales cancelled",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Share of gross sales cancelled"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_customers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "customers",
+                      "expression": "`customers`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "customers",
+                  "displayName": "Customers who placed an order"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Customers who placed an order",
+                "showDescription": true,
+                "description": "Guests and customers who only cancelled are not counted"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "rev_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_monthly",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "sum(net_revenue)",
+                      "expression": "SUM(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Month"
+                },
+                "y": {
+                  "fieldName": "sum(net_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Net revenue",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "GBP",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Net revenue by month"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rev_products",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_products",
+                  "fields": [
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    },
+                    {
+                      "name": "sum(net_revenue)",
+                      "expression": "SUM(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(net_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Net revenue",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "GBP",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "product",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Product"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Top 10 products by net revenue"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "rev_countries",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_countries",
+                  "fields": [
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    },
+                    {
+                      "name": "sum(net_revenue)",
+                      "expression": "SUM(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(net_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Net revenue",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "GBP",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "country",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Country"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Top 10 countries outside the UK",
+                "showDescription": true,
+                "description": "Country on the order line; the UK is 85% of revenue"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 11,
+            "width": 6,
+            "height": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "customers",
+      "displayName": "Customer groups",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "cust_title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Customer groups\n",
+                "\n",
+                "Each quarter end, every customer is placed in one group by fixed rules on the last 12 months (recency and number of orders). Lapsed = no order in 12 months. Guests are not included."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_active",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_latest",
+                  "fields": [
+                    {
+                      "name": "active_customers",
+                      "expression": "`active_customers`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "active_customers",
+                  "displayName": "Active customers, Sep 2011"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Active customers, Sep 2011"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_champions",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_latest",
+                  "fields": [
+                    {
+                      "name": "champions",
+                      "expression": "`champions`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "champions",
+                  "displayName": "Champions, Sep 2011"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Champions, Sep 2011"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_champ_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_latest",
+                  "fields": [
+                    {
+                      "name": "champions_share",
+                      "expression": "`champions_share`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "champions_share",
+                  "displayName": "Champions' share of spend",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Champions' share of spend",
+                "showDescription": true,
+                "description": "12 months to September 2011"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_repeat",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_latest",
+                  "fields": [
+                    {
+                      "name": "repeat_purchase_rate",
+                      "expression": "`repeat_purchase_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "repeat_purchase_rate",
+                  "displayName": "Repeat purchase rate, Sep 2011",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Repeat purchase rate, Sep 2011",
+                "showDescription": true,
+                "description": "Active customers with 2 or more orders in 12 months"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "cust_groups",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_segments",
+                  "fields": [
+                    {
+                      "name": "segment",
+                      "expression": "`segment`"
+                    },
+                    {
+                      "name": "sum(customers)",
+                      "expression": "SUM(`customers`)"
+                    },
+                    {
+                      "name": "snapshot",
+                      "expression": "`snapshot`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "segment",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Champions",
+                        "Loyal",
+                        "New",
+                        "Occasional",
+                        "At risk",
+                        "Dormant",
+                        "Lapsed"
+                      ]
+                    }
+                  },
+                  "displayName": "Group"
+                },
+                "y": {
+                  "fieldName": "sum(customers)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Customers",
+                  "format": null
+                },
+                "color": {
+                  "fieldName": "snapshot",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "snapshot"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Customers per group at each snapshot"
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cust_retention",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_retention",
+                  "fields": [
+                    {
+                      "name": "segment",
+                      "expression": "`segment`"
+                    },
+                    {
+                      "name": "move",
+                      "expression": "`move`"
+                    },
+                    {
+                      "name": "customers",
+                      "expression": "`customers`"
+                    },
+                    {
+                      "name": "retention_rate",
+                      "expression": "`retention_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "segment",
+                    "displayName": "Group"
+                  },
+                  {
+                    "fieldName": "move",
+                    "displayName": "Snapshot to snapshot"
+                  },
+                  {
+                    "fieldName": "customers",
+                    "displayName": "Customers at the start"
+                  },
+                  {
+                    "fieldName": "retention_rate",
+                    "displayName": "Same or better group next quarter",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Group retention (KPI 3)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "cust_paths",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_paths",
+                  "fields": [
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    },
+                    {
+                      "name": "sum(customers)",
+                      "expression": "SUM(`customers`)"
+                    },
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(customers)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Customers",
+                  "format": null
+                },
+                "y": {
+                  "fieldName": "outcome",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Outcome"
+                },
+                "color": {
+                  "fieldName": "period",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "period"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Champions who dropped a group: what happened next"
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 11,
+            "width": 6,
+            "height": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "drivers",
+      "displayName": "Revenue drivers",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "drv_title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Revenue drivers\n",
+                "\n",
+                "Tested on months it never saw, a model with the calendar (month, weekday, days around bank holidays) cut the error from 47.7% to 32.6%; adding weather cut it by 0.26 points more. The charts are plain averages per trading day, Saturdays left out; the model is in analysis/06_revenue_drivers.ipynb."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "drv_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_calendar",
+                  "fields": [
+                    {
+                      "name": "month_name",
+                      "expression": "`month_name`"
+                    },
+                    {
+                      "name": "avg(net_revenue)",
+                      "expression": "AVG(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "month_name",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "January",
+                        "February",
+                        "March",
+                        "April",
+                        "May",
+                        "June",
+                        "July",
+                        "August",
+                        "September",
+                        "October",
+                        "November",
+                        "December"
+                      ]
+                    }
+                  },
+                  "displayName": "Month"
+                },
+                "y": {
+                  "fieldName": "avg(net_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Average net revenue per trading day",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "GBP",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average trading day by month"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "drv_weekday",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_calendar",
+                  "fields": [
+                    {
+                      "name": "weekday",
+                      "expression": "`weekday`"
+                    },
+                    {
+                      "name": "avg(net_revenue)",
+                      "expression": "AVG(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "weekday",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Sunday"
+                      ]
+                    }
+                  },
+                  "displayName": "Weekday"
+                },
+                "y": {
+                  "fieldName": "avg(net_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Average net revenue per trading day",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "GBP",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average trading day by weekday"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "drv_holidays",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_holidays",
+                  "fields": [
+                    {
+                      "name": "day_type",
+                      "expression": "`day_type`"
+                    },
+                    {
+                      "name": "avg(net_revenue)",
+                      "expression": "AVG(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "day_type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Day before a bank holiday",
+                        "Day after a bank holiday",
+                        "Other days"
+                      ]
+                    }
+                  },
+                  "displayName": "Day"
+                },
+                "y": {
+                  "fieldName": "avg(net_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Average net revenue per trading day",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "GBP",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Days around bank holidays",
+                "showDescription": true,
+                "description": "Plain averages; in the model both are about 25% below a normal day"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "drv_weather",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_weather",
+                  "fields": [
+                    {
+                      "name": "day_type",
+                      "expression": "`day_type`"
+                    },
+                    {
+                      "name": "avg(net_revenue)",
+                      "expression": "AVG(`net_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "day_type",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Dry day",
+                        "Wet day (1 mm or more)"
+                      ]
+                    }
+                  },
+                  "displayName": "Day"
+                },
+                "y": {
+                  "fieldName": "avg(net_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Average net revenue per trading day",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "GBP",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Wet and dry days",
+                "showDescription": true,
+                "description": "Not adjusted for season; in the model a wet day is +10%, a range that is not robust"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,177 @@
+id,type,question,expected,genie_sql,genie_columns,genie_rows,genie_row_count,genie_text,status,auto_correct
+S01,simple,What was the total revenue in 2011?,9013227.66,"SELECT ROUND(SUM(`revenue`), 2) AS total_revenue
+FROM `workspace`.`online_retail`.`fact_order_lines`
+WHERE YEAR(`date`) = 2011 AND `revenue` IS NOT NULL","[""total_revenue""]","[[""9013227.66""]]",1,"The **total revenue in 2011** was **£9,013,227.66**. This value is based on all order lines with revenue recorded for that year.",COMPLETED,True
+S02,simple,How many different products (stock codes) were sold?,4738,"SELECT COUNT(DISTINCT `stock_code`) AS products_sold
+FROM `workspace`.`online_retail`.`fact_order_lines`
+WHERE NOT `is_cancellation` AND `stock_code` IS NOT NULL","[""products_sold""]","[[""4724""]]",1,"A total of **4,724 different products (stock codes)** were sold, excluding cancellations and null values. This represents the distinct items purchased by customers during the period covered by the data.",COMPLETED,False
+S03,simple,How many countries in the country list are in the EU region?,19,"SELECT COUNT(DISTINCT `country`) AS eu_countries
+FROM `workspace`.`online_retail`.`dim_country`
+WHERE `region` ILIKE 'EU'","[""eu_countries""]","[[""19""]]",1,There are **19 countries** in the country list that are in the **EU region**.,COMPLETED,True
+S04,simple,Which month had the highest revenue?,2011-11,"WITH monthly_revenue AS (
+  SELECT CONCAT(CAST(`year` AS STRING), '-', LPAD(CAST(`month` AS STRING), 2, '0')) AS year_month, SUM(`net_revenue`) AS total_revenue
+  FROM `workspace`.`online_retail`.`gold_daily_revenue`
+  GROUP BY `year`, `month`
+)
+SELECT year_month, total_revenue
+FROM (
+  SELECT year_month, total_revenue, RANK() OVER (ORDER BY total_revenue DESC) AS rnk
+  FROM monthly_revenue
+)
+WHERE rnk = 1","[""year_month"", ""total_revenue""]","[[""2011-11"", ""1427124.540""]]",1,Would you prefer to see the month with the highest revenue aggregated across all years for each month number instead?,COMPLETED,True
+S05,simple,What was the revenue in November 2011?,1427124.54,"SELECT ROUND(SUM(`revenue`), 2) AS revenue
+FROM `workspace`.`online_retail`.`fact_order_lines`
+WHERE YEAR(`date`) = 2011 AND MONTH(`date`) = 11 AND `revenue` IS NOT NULL","[""revenue""]","[[""1427124.54""]]",1,"The total revenue in November 2011 was **£1,427,124.54**. This value is based on all order lines with a recorded revenue for that month.",COMPLETED,True
+S06,simple,Which country outside the United Kingdom brought in the most revenue?,Ireland,"WITH ranked_countries AS (
+  SELECT f.country, SUM(f.revenue) AS revenue,
+         RANK() OVER (ORDER BY SUM(f.revenue) DESC) AS rank
+  FROM `workspace`.`online_retail`.`fact_order_lines` f
+  JOIN `workspace`.`online_retail`.`dim_country` c ON f.country = c.country
+  WHERE c.is_uk = false AND f.country IS NOT NULL
+  GROUP BY f.country
+)
+SELECT country, revenue
+FROM ranked_countries
+WHERE rank = 1;","[""country"", ""revenue""]","[[""EIRE"", ""603116.610""]]",1,"The country outside the United Kingdom that brought in the most revenue is **EIRE**, with a total revenue of **603,116.61**. This result is based on all available order line data where the country is not the UK.",COMPLETED,True
+S07,simple,Which product sold the most units?,WORLD WAR 2 GLIDERS ASSTD DESIGNS,"WITH ranked_products AS (
+  SELECT `stock_code`, SUM(`quantity`) AS units_sold,
+         RANK() OVER (ORDER BY SUM(`quantity`) DESC) AS rank
+  FROM `workspace`.`online_retail`.`fact_order_lines`
+  WHERE `stock_code` IS NOT NULL AND `quantity` IS NOT NULL
+  GROUP BY `stock_code`
+)
+SELECT `stock_code`, units_sold
+FROM ranked_products
+WHERE rank = 1","[""stock_code"", ""units_sold""]","[[""84077"", ""104435""]]",1,"The product with stock code **84077** sold the most units, with a total of **104,435** units sold. This is the highest quantity among all products in the data.",COMPLETED,True
+S08,simple,What is the product name for stock code 85123A?,WHITE HANGING HEART T-LIGHT HOLDER,"SELECT `description` AS product_name
+FROM `workspace`.`online_retail`.`dim_product`
+WHERE `stock_code` = '85123A' AND `description` IS NOT NULL","[""product_name""]","[[""WHITE HANGING HEART T-LIGHT HOLDER""]]",1,The product name for stock code 85123A is **WHITE HANGING HEART T-LIGHT HOLDER**.,COMPLETED,True
+S09,simple,How many customers have Germany as their home country?,106,"SELECT COUNT(*) AS customers
+FROM workspace.online_retail.dim_customer
+WHERE home_country = 'Germany' AND is_unknown = false","[""customers""]","[[""106""]]",1,There are **106 customers** whose home country is Germany and who are not marked as unknown in the data.,COMPLETED,True
+S10,simple,Which day had the highest revenue?,2011-11-14,"WITH ranked_days AS (
+  SELECT `date`, `net_revenue`, RANK() OVER (ORDER BY `net_revenue` DESC) AS rank
+  FROM `workspace`.`online_retail`.`gold_daily_revenue`
+  WHERE `is_trading_day` = true AND `net_revenue` IS NOT NULL
+)
+SELECT `date`, `net_revenue`
+FROM ranked_days
+WHERE rank = 1","[""date"", ""net_revenue""]","[[""2011-11-14"", ""110623.680""]]",1,"The day with the **highest revenue** was **2011-11-14**, with a net revenue of **£110,623.68**. This is based on trading days where net revenue was available.",COMPLETED,True
+S11,simple,How many bank holidays are in the data?,21,"SELECT COUNT(DISTINCT `date`) AS bank_holidays
+FROM `workspace`.`online_retail`.`dim_date`
+WHERE `is_bank_holiday` = true AND `date` IS NOT NULL","[""bank_holidays""]","[[""21""]]",1,There are **21 bank holidays** recorded in the data. This count is based on distinct dates where the bank holiday flag is set to true.,COMPLETED,True
+S12,simple,Which day was the hottest (highest maximum temperature)?,2011-06-27,"WITH ranked_days AS (
+  SELECT `date`, temp_max_c, RANK() OVER (ORDER BY temp_max_c DESC) AS rnk
+  FROM workspace.online_retail.gold_daily_revenue
+  WHERE temp_max_c IS NOT NULL
+)
+SELECT `date`, temp_max_c
+FROM ranked_days
+WHERE rnk = 1","[""date"", ""temp_max_c""]","[[""2011-06-27"", ""28.7""]]",1,"The hottest day was **2011-06-27**, with a maximum temperature of **28.7°C**. This is the highest maximum temperature recorded in the data provided.",COMPLETED,True
+S13,simple,How many wet days (1 mm of rain or more) were there in 2011?,83,"SELECT COUNT(*) AS wet_days
+FROM workspace.online_retail.gold_daily_revenue
+WHERE year = 2011 AND is_wet_day = true AND is_wet_day IS NOT NULL AND year IS NOT NULL","[""wet_days""]","[[""83""]]",1,There were **83 wet days** (days with 1 mm of rain or more) recorded in 2011.,COMPLETED,True
+S14,simple,What was the revenue in the fourth quarter of 2010?,3221677.21,"SELECT ROUND(SUM(revenue), 2) AS revenue
+FROM workspace.online_retail.fact_order_lines
+WHERE YEAR(date) = 2010 AND QUARTER(date) = 4 AND revenue IS NOT NULL","[""revenue""]","[[""3221677.21""]]",1,"The total revenue in the fourth quarter of 2010 was **£3,221,677.21**. This value represents the sum of all order line revenues for that period.",COMPLETED,True
+S15,simple,Which weekday had the highest total revenue?,Thursday,"WITH weekday_revenue AS (
+  SELECT 
+    weekday, 
+    SUM(net_revenue) AS total_revenue,
+    RANK() OVER (ORDER BY SUM(net_revenue) DESC) AS rank
+  FROM workspace.online_retail.gold_daily_revenue
+  WHERE weekday IS NOT NULL AND net_revenue IS NOT NULL
+  GROUP BY weekday
+)
+SELECT weekday, total_revenue
+FROM weekday_revenue
+WHERE rank = 1;","[""weekday"", ""total_revenue""]","[[""Thursday"", ""3905465.792""]]",1,"The weekday with the highest total revenue is **Thursday**, with a total revenue of **3,905,465.79**. This is based on the sum of net revenue for each weekday, and Thursday ranks first in total revenue among all weekdays.",COMPLETED,True
+S16,simple,What was the revenue on 14 November 2011?,110623.68,"SELECT net_revenue
+FROM workspace.online_retail.gold_daily_revenue
+WHERE date = DATE'2011-11-14' AND is_trading_day","[""net_revenue""]","[[""110623.680""]]",1,"On **14 November 2011**, the revenue was **£110,623.68**. This value is based on trading day data and reflects net revenue for that date.",COMPLETED,True
+S17,simple,"How many product order lines are there in total, cancellations included?",1021268,SELECT COUNT(*) AS total_order_lines FROM `workspace`.`online_retail`.`fact_order_lines`,"[""total_order_lines""]","[[""1021268""]]",1,"There are **1,021,268** product order lines in total, including cancellations. This figure represents all order lines recorded in the dataset.",COMPLETED,True
+S18,simple,What was the average daily maximum temperature in July 2011?,19.6,"SELECT ROUND(AVG(temp_max_c), 2) AS avg_daily_max_temp_july_2011
+FROM workspace.online_retail.gold_daily_revenue
+WHERE year = 2011 AND month = 7 AND is_trading_day","[""avg_daily_max_temp_july_2011""]","[[""19.86""]]",1,"The **average daily maximum temperature** in July 2011, on days the shop was open, was **19.86°C**.",COMPLETED,False
+S19,simple,How much revenue came from the Netherlands over the whole period?,546095.43,"SELECT ROUND(SUM(`revenue`), 2) AS netherlands_revenue
+FROM `workspace`.`online_retail`.`fact_order_lines`
+WHERE `country` ILIKE '%Netherlands%' AND `revenue` IS NOT NULL AND `country` IS NOT NULL","[""netherlands_revenue""]","[[""546095.43""]]",1,Would you prefer to see revenue only for the exact country name 'Netherlands' instead of any country containing 'Netherlands'?,COMPLETED,True
+S20,simple,"How many invoices were there in December 2010, cancellations included?",1851,"SELECT COUNT(DISTINCT `invoice`) AS invoices
+FROM `workspace`.`online_retail`.`fact_order_lines`
+WHERE YEAR(`date`) = 2010 AND MONTH(`date`) = 12","[""invoices""]","[[""1851""]]",1,"There were **1,851 invoices** in December 2010, including cancellations. This figure represents all distinct invoices recorded for that month.",COMPLETED,True
+R01,rule,"What were gross sales in 2011, before cancellations?",9225927.76,"SELECT ROUND(SUM(revenue), 2) AS gross_sales
+FROM workspace.online_retail.fact_order_lines
+WHERE YEAR(date) = 2011 AND NOT is_cancellation","[""gross_sales""]","[[""9225927.76""]]",1,"Gross sales in 2011, before cancellations, were **£9,225,927.76**. This figure represents the total sales value for all non-cancelled order lines in that year.",COMPLETED,True
+R02,rule,How much revenue was lost to cancellations in 2011?,212700.10,"SELECT ROUND(ABS(SUM(`revenue`)), 2) AS revenue_lost_to_cancellations
+FROM `workspace`.`online_retail`.`fact_order_lines`
+WHERE YEAR(`date`) = 2011 AND `is_cancellation` = TRUE AND `revenue` IS NOT NULL","[""revenue_lost_to_cancellations""]","[[""212700.10""]]",1,"In 2011, the total **revenue lost to cancellations** was **£212,700.10**. This figure represents the sum of cancelled order values for that year.",COMPLETED,True
+R03,rule,What share of gross sales was cancelled over the whole period?,2.43,"SELECT 
+  ROUND(100 * (try_divide(ABS(SUM(CASE WHEN `is_cancellation` THEN `revenue` ELSE 0 END)),SUM(CASE WHEN NOT `is_cancellation` THEN `revenue` ELSE 0 END))), 2) AS cancellation_rate_pct
+FROM `workspace`.`online_retail`.`fact_order_lines`
+WHERE `revenue` IS NOT NULL AND `is_cancellation` IS NOT NULL","[""cancellation_rate_pct""]","[[""2.43""]]",1,"The share of gross sales that was cancelled over the whole period is **2.43%**. This means that for every £100 in gross sales, £2.43 was lost to cancellations.",COMPLETED,True
+R04,rule,How many customers placed an order in 2011?,4213,"SELECT COUNT(DISTINCT customer_id) AS customers
+FROM workspace.online_retail.fact_order_lines
+WHERE YEAR(date) = 2011 AND customer_id <> -1 AND NOT is_cancellation","[""customers""]","[[""4213""]]",1,"A total of **4,213 customers** placed an order in 2011, excluding guests and cancellations. This figure represents unique customers who completed at least one purchase during that year.",COMPLETED,True
+R05,rule,How many customers have placed at least one order?,5852,"SELECT COUNT(DISTINCT customer_id) AS customers
+FROM workspace.online_retail.fact_order_lines
+WHERE customer_id <> -1 AND NOT is_cancellation","[""customers""]","[[""5852""]]",1,"A total of **5,852 customers** (customer_id not equal to -1) have placed at least one order, excluding cancellations. This figure is based on distinct customer IDs from the order lines data.",COMPLETED,True
+R06,rule,What was the average order value in 2011?,506.33,"SELECT ROUND(try_divide(SUM(revenue),COUNT(DISTINCT invoice)), 2) AS average_order_value
+FROM `workspace`.`online_retail`.`fact_order_lines`
+WHERE YEAR(`date`) = 2011 AND NOT `is_cancellation`","[""average_order_value""]","[[""506.33""]]",1,The **average order value in 2011** was **506.33**.,COMPLETED,True
+R07,rule,How many active customers were there at the end of September 2011?,4363,"SELECT COUNT(*) AS customers
+FROM workspace.online_retail.gold_customer_snapshots
+WHERE snapshot_date = DATE'2011-09-30' AND is_active","[""customers""]","[[""4363""]]",1,"At the end of September 2011, there were **4,363 active customers**. This figure represents all customers who placed an order in the 12 months prior to September 30, 2011.",COMPLETED,True
+R08,rule,How many Champions were there at the end of September 2011?,734,"SELECT COUNT(*) AS champions
+FROM workspace.online_retail.gold_customer_snapshots
+WHERE snapshot_date = DATE'2011-09-30'
+  AND segment = 'Champions'
+  AND is_active","[""champions""]","[[""734""]]",1,"At the end of September 2011, there were **734 Champions** who were active customers. This figure is based on customers classified as Champions at the snapshot date 2011-09-30.",COMPLETED,True
+R09,rule,What share of customer spend in the 12 months to September 2011 came from Champions?,62.93,"SELECT ROUND(try_divide(100 * SUM(CASE WHEN segment = 'Champions' THEN spend ELSE 0 END),SUM(spend)), 2) AS champion_spend_share_pct
+FROM `workspace`.`online_retail`.`gold_customer_snapshots`
+WHERE snapshot_date = DATE'2011-09-30' AND spend IS NOT NULL","[""champion_spend_share_pct""]","[[""62.93""]]",1,"In the 12 months leading up to September 2011, **62.93%** of customer spend came from customers classified as Champions. This value is based on the snapshot dated 2011-09-30 and includes only customers with recorded spend.",COMPLETED,True
+R10,rule,What was the repeat purchase rate at the end of September 2011?,63.26,"SELECT ROUND(100 * repeat_purchase_rate, 2) AS repeat_purchase_rate_pct
+FROM workspace.online_retail.gold_repeat_purchase_rate
+WHERE snapshot_date = DATE'2011-09-30' AND population = 'all customers'","[""repeat_purchase_rate_pct""]","[[""63.26""]]",1,Would you prefer to see the repeat purchase rate for a different snapshot date or for a specific customer segment instead?,COMPLETED,True
+R11,rule,What share of Champions at the end of June 2011 were still Champions at the end of September 2011?,79.94,"SELECT ROUND(100 * retention_rate, 2) AS champion_retention_pct
+FROM `workspace`.`online_retail`.`gold_segment_retention`
+WHERE from_snapshot = DATE'2011-06-30'
+  AND to_snapshot = DATE'2011-09-30'
+  AND segment = 'Champions'
+  AND population = 'all customers'","[""champion_retention_pct""]","[[""79.94""]]",1,"At the end of June 2011, **79.94%** of Champions remained Champions at the end of September 2011. This retention rate is based on the segment 'Champions' and includes all customers.",COMPLETED,True
+R12,rule,How many customers moved down a group between the end of June and the end of September 2011?,1630,"SELECT SUM(`customers`) AS customers_moved_down
+FROM `workspace`.`online_retail`.`gold_segment_movement`
+WHERE `from_snapshot` = DATE'2011-06-30'
+  AND `to_snapshot` = DATE'2011-09-30'
+  AND `direction` = 'down'
+  AND `customers` IS NOT NULL","[""customers_moved_down""]","[[""1630""]]",1,"A total of **1,630 customers** moved down a group between the end of June 2011 and the end of September 2011.",COMPLETED,True
+R13,rule,How many large-order customers were there at the end of September 2011?,165,"SELECT COUNT(*) AS large_order_customers
+FROM `workspace`.`online_retail`.`gold_customer_snapshots`
+WHERE snapshot_date = DATE'2011-09-30' AND is_large_order_customer IS NOT NULL AND is_large_order_customer = true","[""large_order_customers""]","[[""165""]]",1,"At the end of September 2011, there were **165 large-order customers**. This figure is based on customers identified as large-order customers in the snapshot for 2011-09-30.",COMPLETED,True
+R14,rule,What was the average daily revenue in 2011?,31625.36,"SELECT ROUND(AVG(net_revenue), 2) AS average_daily_revenue
+FROM workspace.online_retail.gold_daily_revenue
+WHERE year = 2011 AND is_trading_day","[""average_daily_revenue""]","[[""31625.36""]]",1,"The **average daily revenue in 2011** on trading days was **£31,625.36**. This value is based on all days the shop was open during that year.",COMPLETED,True
+R15,rule,How many days was the shop open in 2011?,285,"SELECT COUNT(*) AS open_days
+FROM workspace.online_retail.gold_daily_revenue
+WHERE year = 2011 AND is_trading_day","[""open_days""]","[[""285""]]",1,"The shop was open for **285 days** in 2011, as indicated by open_days = 285. This figure represents the total number of trading days for that year.",COMPLETED,True
+R16,rule,"How much revenue came from guest orders, without a customer ID?",2568806.36,"SELECT SUM(`revenue`) AS guest_revenue
+FROM `workspace`.`online_retail`.`fact_order_lines`
+WHERE `customer_id` = -1","[""guest_revenue""]","[[""2568806.360""]]",1,Would you prefer to see the gross sales from guest orders instead of net revenue?,COMPLETED,True
+R17,rule,What share of revenue came from customers outside the UK?,14.57,"SELECT try_divide(100 * SUM(CASE WHEN country ILIKE '%United Kingdom%' THEN 0 ELSE revenue END),SUM(revenue)) AS share_outside_uk_pct
+FROM `workspace`.`online_retail`.`fact_order_lines`
+WHERE country IS NOT NULL AND revenue IS NOT NULL","[""share_outside_uk_pct""]","[[""14.574074""]]",1,The share of revenue from customers outside the United Kingdom is **14.57%**.,COMPLETED,True
+R18,rule,How many new customers placed their first order in 2011?,1537,"SELECT COUNT(*) AS new_customers
+FROM workspace.online_retail.dim_customer
+WHERE first_order_date >= '2011-01-01' AND first_order_date <= '2011-12-31' AND is_unknown = false","[""new_customers""]","[[""1537""]]",1,"A total of **1,537 new customers** placed their first order in 2011, excluding unknown customers. This figure is based on customers whose first order date was between January 1 and December 31, 2011.",COMPLETED,True
+R19,rule,What was the average daily revenue on wet days?,32174.39,"SELECT ROUND(AVG(net_revenue), 2) AS average_daily_revenue
+FROM workspace.online_retail.gold_daily_revenue
+WHERE is_wet_day AND is_trading_day","[""average_daily_revenue""]","[[""32174.39""]]",1,"The **average daily revenue on wet days** was **£32,174.39**. This figure is based only on days when the shop was open and the weather was wet.",COMPLETED,True
+R20,rule,Which customer group had the most active customers at the end of September 2011?,Loyal,"WITH ranked_segments AS (
+  SELECT segment, COUNT(*) AS customers,
+         RANK() OVER (ORDER BY COUNT(*) DESC) AS rank
+  FROM workspace.online_retail.gold_customer_snapshots
+  WHERE snapshot_date = DATE'2011-09-30' AND is_active AND segment IS NOT NULL
+  GROUP BY segment
+)
+SELECT segment, customers
+FROM ranked_segments
+WHERE rank = 1;","[""segment"", ""customers""]","[[""Loyal"", ""972""]]",1,"At the end of September 2011, the customer group with the most active customers was **Loyal** with **972** active customers.",COMPLETED,True

@@ -1,0 +1,81 @@
+round,id,correct,failure_type,note
+1,S01,yes,,
+1,S02,yes,,
+1,S03,no,wrong filter or date,"matched region with ILIKE '%EU%', which also catches 'Europe outside the EU': 23 instead of 19"
+1,S04,yes,,"right (November 2011), shown as year and month in two columns, which the automatic check cannot read"
+1,S05,yes,,
+1,S06,yes,,
+1,S07,yes,,
+1,S08,yes,,
+1,S09,yes,,
+1,S10,yes,,
+1,S11,yes,,
+1,S12,yes,,
+1,S13,yes,,
+1,S14,yes,,
+1,S15,yes,,
+1,S16,yes,,
+1,S17,yes,,
+1,S18,yes,,
+1,S19,yes,,
+1,S20,yes,,
+1,R01,yes,,
+1,R02,yes,,"-212,700.10: right amount, negative sign, allowed by the grading rule for cancellation totals"
+1,R03,yes,,"-2.43%: right size, negative sign explained in the text; judged by the same sign allowance as R02 (counted wrong, H3 would still hold)"
+1,R04,no,wrong rule,"4,230: excluded guests but counted customers who only cancelled as having ordered"
+1,R05,no,wrong rule,"5,875: counted customers who only cancelled as having placed an order"
+1,R06,no,wrong rule,"422.36: net revenue divided by all invoices, cancellation invoices counted as orders"
+1,R07,no,wrong rule,"returned both populations from the repeat rate table (4,232 and 4,363) and could not choose"
+1,R08,yes,,
+1,R09,yes,,
+1,R10,no,wrong rule,returned both populations; led with 63.54% (without large-order customers)
+1,R11,yes,,"right (79.9%), but both populations were returned: right because 'all customers' came first"
+1,R12,yes,,
+1,R13,yes,,
+1,R14,no,wrong rule,"26,277.63: averaged over all 343 calendar days, closed days included"
+1,R15,yes,,
+1,R16,yes,,
+1,R17,yes,,
+1,R18,yes,,
+1,R19,no,wrong rule,"26,617.00: averaged over closed days too, and wrote the pounds as dollars"
+1,R20,yes,,
+2,S01,yes,,
+2,S02,no,wrong rule,"4,724: applied the round 2 rule 'a cancellation is not an order' and left out stock codes that appear only on cancellations; defensible reading of 'sold', so the question was ambiguous (the ground truth stays as committed)"
+2,S03,yes,,
+2,S04,yes,,
+2,S05,yes,,
+2,S06,yes,,
+2,S07,yes,,gave stock code 84077 without the name; 84077 is a listed alternative
+2,S08,yes,,
+2,S09,yes,,
+2,S10,yes,,
+2,S11,yes,,
+2,S12,yes,,
+2,S13,yes,,
+2,S14,yes,,
+2,S15,yes,,
+2,S16,yes,,
+2,S17,yes,,
+2,S18,no,wrong rule,19.86: applied the trading-day rule to a weather question and averaged only the days the shop was open
+2,S19,yes,,
+2,S20,yes,,
+2,R01,yes,,
+2,R02,yes,,
+2,R03,yes,,
+2,R04,yes,,
+2,R05,yes,,
+2,R06,yes,,
+2,R07,yes,,
+2,R08,yes,,
+2,R09,yes,,
+2,R10,yes,,
+2,R11,yes,,
+2,R12,yes,,
+2,R13,yes,,
+2,R14,yes,,
+2,R15,yes,,
+2,R16,yes,,the result table is right; the text only asked whether gross sales were wanted instead
+2,R17,yes,,
+2,R18,yes,,
+2,R19,yes,,
+2,R20,yes,,

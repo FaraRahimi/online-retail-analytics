@@ -1,0 +1,39 @@
+{
+  "note": "Round 2 only. The business rules from the README's Metric definitions, written for Genie. The example SQL uses other dates and years than the 40 test questions, so no test answer is given away; it teaches the pattern, as a team would.",
+  "text_instructions": [
+    "Revenue means SUM(revenue) on fact_order_lines. It already holds product lines only and is net of cancellations (cancelled lines are negative).",
+    "Gross sales = SUM(revenue) on lines WHERE NOT is_cancellation. Cancellations = lines WHERE is_cancellation; report money lost to cancellations as a positive amount. Cancellation rate = cancelled value / gross sales.",
+    "An order is one invoice that is not a cancellation. Count orders as COUNT(DISTINCT invoice) WHERE NOT is_cancellation. Average order value = gross sales / number of orders.",
+    "A customer is a customer_id other than -1 (-1 = guest or unknown). 'Customers who placed an order' = COUNT(DISTINCT customer_id) on fact_order_lines WHERE customer_id <> -1 AND NOT is_cancellation. Do not count rows of dim_customer for this: it also holds 23 customers who only ever cancelled, and the guest row.",
+    "New customers in a period = customers whose dim_customer.first_order_date falls in that period, excluding is_unknown.",
+    "Daily revenue and daily averages come from gold_daily_revenue (net_revenue). The shop is closed on Saturdays, bank holidays and 24 to 31 December: averages per day use only days WHERE is_trading_day. 'Days the shop was open' = trading days.",
+    "'Outside the UK' and revenue by country use fact_order_lines.country (the country on the order line), not dim_customer.home_country. Use home_country only for questions about where customers are based.",
+    "Customer groups (segments) are read at one snapshot date from gold_customer_snapshots. Snapshots are quarter ends: 2010-12-31, 2011-03-31, 2011-06-30, 2011-09-30. 'End of June 2011' means snapshot_date = '2011-06-30'.",
+    "Active customers at a snapshot = is_active (they ordered in the 12 months before it). Lapsed customers are not active.",
+    "gold_repeat_purchase_rate, gold_segment_retention and gold_champion_paths hold two populations. Always filter population = 'all customers' unless the question asks to leave large-order customers out; never add the two together.",
+    "gold_segment_movement has one row per move from from_snapshot to the next snapshot; customers counts all customers. 'Between the end of March and the end of June 2011' means from_snapshot = '2011-03-31'.",
+    "Rates in the gold tables are stored as fractions (0.63). Show percentages as percent with two decimals."
+  ],
+  "example_question_sqls": [
+    {
+      "question": "What were gross sales in 2010, before cancellations?",
+      "sql": "SELECT ROUND(SUM(revenue), 2) AS gross_sales\nFROM workspace.online_retail.fact_order_lines\nWHERE YEAR(date) = 2010 AND NOT is_cancellation"
+    },
+    {
+      "question": "How many customers placed an order in 2010?",
+      "sql": "SELECT COUNT(DISTINCT customer_id) AS customers\nFROM workspace.online_retail.fact_order_lines\nWHERE YEAR(date) = 2010 AND customer_id <> -1 AND NOT is_cancellation"
+    },
+    {
+      "question": "What was the average daily revenue in 2010?",
+      "sql": "SELECT ROUND(AVG(net_revenue), 2) AS average_daily_revenue\nFROM workspace.online_retail.gold_daily_revenue\nWHERE year = 2010 AND is_trading_day"
+    },
+    {
+      "question": "What was the repeat purchase rate at the end of March 2011?",
+      "sql": "SELECT ROUND(100 * repeat_purchase_rate, 2) AS repeat_purchase_rate_pct\nFROM workspace.online_retail.gold_repeat_purchase_rate\nWHERE snapshot_date = DATE'2011-03-31' AND population = 'all customers'"
+    },
+    {
+      "question": "How many active customers were there at the end of June 2011, by group?",
+      "sql": "SELECT segment, COUNT(*) AS customers\nFROM workspace.online_retail.gold_customer_snapshots\nWHERE snapshot_date = DATE'2011-06-30' AND is_active\nGROUP BY segment\nORDER BY customers DESC"
+    }
+  ]
+}
