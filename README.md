@@ -1,7 +1,7 @@
 # Online Retail Analytics: customer lifecycle and revenue drivers
 
 **Status: in progress.** The source database (MySQL) and the Databricks lakehouse (bronze,
-silver, gold) are built and checked; the reconciliation between the two is next. The answer, findings and recommendations will go at the top of this page
+silver, gold) are built and checked; the reconciliation between them is in progress. The answer, findings and recommendations will go at the top of this page
 when the analysis is done.
 
 An end-to-end analytics project on about 1 million real order lines from a UK online
@@ -270,6 +270,48 @@ cancellations -£470,809.37, over 604 trading days.
 - **Stock code counts differ between the systems on purpose:** 5,305 in bronze, 5,132 in
   MySQL (it ignores letter case), 5,131 after rule S5 (MySQL also keeps `47503J` with a
   trailing space apart). Both go in the reconciliation issue log.
+
+## Reconciliation (expected results, written before running)
+
+Does the copy match the source, and did each step after it change only what it was meant to?
+The same numbers are computed in two places and compared **per day**, because a total that
+matches can still hide two days that are wrong in opposite directions. Every difference goes in
+an issue log with its cause. Done when no difference is unexplained.
+
+**Decisions:**
+
+- **The whole chain, every hop per day,** so a difference points to the step that caused it.
+- **One query, two engines:** a Python script sends the same SQL text to MySQL and to the
+  Databricks SQL warehouse and compares the answers. A difference then comes from the data or
+  the engine, never from two different queries.
+- **Exact, no tolerance.** Both sides hold prices as exact decimals, so even £0.001 is a
+  finding. A tolerance would hide the float problem this pipeline was built to avoid.
+- **Single rows too, by key:** every `line_id` must exist exactly once on each side.
+
+**Expected, per hop:**
+
+| Hop | Compared | Grain | Metrics | Expected |
+|---|---|---|---|---|
+| 1. The copy | MySQL `raw_order_lines` vs `bronze_order_lines` | 604 days | order lines, revenue, units, invoices, cancellation lines, lines without customer, distinct stock codes | the first 6 match on every day; stock codes differ (issue I-1) |
+| 2. The cleaning | `bronze_order_lines` vs `silver_order_lines` + `silver_rejected_lines` | 604 days | order lines, revenue, units, cancellation lines, lines without customer | all match on every day |
+| 3. The summary | `silver_order_lines` (product lines) vs `gold_daily_revenue` | 739 days | net revenue, gross sales, cancellations, units sold, product lines, invoices | all match on every day; a day without orders is 0 on both sides |
+
+Invoices and distinct stock codes cannot be added up across tables, so hop 2 uses only the
+metrics that can.
+
+**Expected, by key (single rows):** MySQL and bronze each hold 1,044,848 `line_id` values, all
+distinct, from 1 to 1,044,848, summing to 545,854,193,976 (n × (n + 1) / 2). Silver and
+rejected share no `line_id`, and together give the same five numbers.
+
+**Expected differences, known before running:**
+
+- **I-1. Distinct stock codes, hop 1.** MySQL's text comparison (`utf8mb4_0900_ai_ci`)
+  ignores letter case, so `85123A` and `85123a` sold on the same day count as one code in MySQL
+  and two in Databricks. Expected: bronze is never lower than MySQL, and on every day the gap
+  equals the number of codes sold that day in two spellings. The script tests this per day, so
+  "explained" is a check, not a label.
+
+**Expected number of unexplained differences: 0.**
 
 ## How to reproduce
 
