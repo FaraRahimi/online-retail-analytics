@@ -121,6 +121,19 @@ both ways shows whether the conclusion depends on them.
    gold tables) evaluated on 40 hand-checked questions, and a one-page memo for the
    stakeholder.
 
+## Expected numbers (written before running any code)
+
+Each number is worked out from the dataset profile before the conversion script runs, so the
+script's output is a test, not just a result.
+
+- **CSV row count after removing the sheet overlap: 1,044,848.**
+  Sheet `Year 2009-2010` has 525,461 rows and sheet `Year 2010-2011` has 541,910. The week of
+  1 to 9 December 2010 is in both sheets (22,523 rows). Sheet 1 keeps it, and sheet 2 is used
+  only from 2010-12-10: 525,461 + 541,910 - 22,523 = 1,044,848.
+- **Exact duplicate rows do not change this number.** Only the sheet overlap is removed at this
+  stage; duplicates are a real source problem and stay in the source database, to be handled
+  by a written rule in the cleaning step.
+
 ## Data source
 
 - **Order data:** Chen, D. (2012). *Online Retail II* [Dataset]. UCI Machine Learning
