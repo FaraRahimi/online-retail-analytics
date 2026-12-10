@@ -16,13 +16,13 @@ Prints the dashboard's link. Uses the "online-retail" profile in ~/.databrickscf
 """
 
 import json
+import os
 import time
 from pathlib import Path
 
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.service.dashboards import Dashboard
 
-WAREHOUSE_ID = "373c6b204a623a15"
 T = "workspace.online_retail."          # every table is fully named, so the file works anywhere
 NAME = "Online Retail: revenue, customers, drivers"
 OUT = Path("dashboards/online_retail.lvdash.json")
@@ -273,6 +273,8 @@ OUT.write_text(json.dumps(dashboard, indent=2) + "\n")
 print(f"Saved {OUT}")
 
 w = WorkspaceClient(profile="online-retail")
+# The workspace's SQL warehouse: DATABRICKS_WAREHOUSE_ID if set, else the first one (Free Edition has one)
+WAREHOUSE_ID = os.environ.get("DATABRICKS_WAREHOUSE_ID") or next(iter(w.warehouses.list())).id
 
 
 def run(sql):

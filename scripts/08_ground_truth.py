@@ -15,6 +15,7 @@ Uses the "online-retail" profile in ~/.databrickscfg (see scripts/00_check_datab
 """
 
 import csv
+import os
 import sys
 import time
 from pathlib import Path
@@ -22,9 +23,10 @@ from pathlib import Path
 from databricks.sdk import WorkspaceClient
 
 QUESTIONS = Path("genie/questions.csv")
-WAREHOUSE_ID = "373c6b204a623a15"
 
 w = WorkspaceClient(profile="online-retail")
+# The workspace's SQL warehouse: DATABRICKS_WAREHOUSE_ID if set, else the first one (Free Edition has one)
+WAREHOUSE_ID = os.environ.get("DATABRICKS_WAREHOUSE_ID") or next(iter(w.warehouses.list())).id
 
 
 def run(sql):

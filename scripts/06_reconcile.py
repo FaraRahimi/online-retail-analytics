@@ -39,7 +39,6 @@ from sqlalchemy import create_engine, text
 
 SQL = Path("sql/reconcile")
 OUT = Path("docs/reconciliation")
-WAREHOUSE_ID = "373c6b204a623a15"   # the "Serverless Starter Warehouse" of the workspace
 
 MYSQL_TABLE = "raw_order_lines"
 BRONZE = "workspace.online_retail.bronze_order_lines"
@@ -63,6 +62,8 @@ if SELF_TEST:
 
 engine = create_engine(os.environ.get("MYSQL_URL", "mysql+pymysql://root@localhost/online_retail"))
 w = WorkspaceClient(profile="online-retail")
+# The workspace's SQL warehouse: DATABRICKS_WAREHOUSE_ID if set, else the first one (Free Edition has one)
+WAREHOUSE_ID = os.environ.get("DATABRICKS_WAREHOUSE_ID") or next(iter(w.warehouses.list())).id
 
 
 def sql_file(name, table=None):

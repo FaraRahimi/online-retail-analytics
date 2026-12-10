@@ -16,6 +16,7 @@ README has the full numbers as a table).
 Uses the "online-retail" Databricks profile.
 """
 
+import os
 import time
 from pathlib import Path
 
@@ -25,13 +26,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from databricks.sdk import WorkspaceClient
 
-WAREHOUSE_ID = "373c6b204a623a15"
 OUT = Path("docs/charts")
 BLUE, ORANGE = "#257de0", "#f47230"            # categorical slots 1 and 2
 TEXT, TEXT_2, GRID = "#191919", "#666666", "#e6e6e6"
 ORDER = ["Champions", "Loyal", "New", "Occasional", "At risk", "Dormant", "Lapsed"]
 
 w = WorkspaceClient(profile="online-retail")
+# The workspace's SQL warehouse: DATABRICKS_WAREHOUSE_ID if set, else the first one (Free Edition has one)
+WAREHOUSE_ID = os.environ.get("DATABRICKS_WAREHOUSE_ID") or next(iter(w.warehouses.list())).id
 
 
 def query(sql):

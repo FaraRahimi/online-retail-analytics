@@ -17,18 +17,20 @@ Prints the space's link. Uses the "online-retail" profile in ~/.databrickscfg.
 
 import argparse
 import json
+import os
 import uuid
 from pathlib import Path
 
 from databricks.sdk import WorkspaceClient
 
-WAREHOUSE_ID = "373c6b204a623a15"
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--round", type=int, choices=[1, 2], required=True)
 args = parser.parse_args()
 
 w = WorkspaceClient(profile="online-retail")
+# The workspace's SQL warehouse: DATABRICKS_WAREHOUSE_ID if set, else the first one (Free Edition has one)
+WAREHOUSE_ID = os.environ.get("DATABRICKS_WAREHOUSE_ID") or next(iter(w.warehouses.list())).id
 space = json.loads(Path("genie/space.json").read_text())
 
 

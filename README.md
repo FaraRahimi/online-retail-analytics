@@ -885,6 +885,8 @@ yours needs a password, add `-p` to each `mysql` command; never commit a passwor
    ```bash
    .venv/bin/python scripts/00_check_databricks.py
    ```
+   The scripts run their SQL on the workspace's SQL warehouse (Free Edition comes with one,
+   found automatically); to use another, set `DATABRICKS_WAREHOUSE_ID`.
 7. Extract from MySQL, upload, and fetch the weather and holiday files:
    ```bash
    .venv/bin/python scripts/02_extract_from_mysql.py
