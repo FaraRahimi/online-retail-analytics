@@ -1,3 +1,7 @@
+.venv/
 data/raw/*
 !data/raw/.gitkeep
+.ipynb_checkpoints/
 .DS_Store
+.vscode/
+__pycache__/
