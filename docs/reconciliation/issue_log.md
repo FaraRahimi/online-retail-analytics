@@ -5,7 +5,7 @@ with its cause and what was done about it. Status is one of **fixed** (it was an
 pipeline was changed), **by design** (a known, intended difference, with a test that proves
 its size), or **open** (not yet explained). The reconciliation is done when nothing is open.
 
-Latest run: `scripts/06_reconcile.py`, 2026-12-10, result in `summary.md`.
+Latest run: `scripts/06_reconcile.py`, 2026-12-10 (hops 1 to 4; hop 4, the star schema, added in Phase 4: 4,228 of 4,228 match), result in `summary.md`.
 **Open issues: 0.**
 
 | # | Where | What | Size | Cause | Status |

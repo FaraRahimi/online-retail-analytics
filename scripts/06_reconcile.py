@@ -10,6 +10,8 @@ What it does (decisions R1 to R4 in the README, "Reconciliation"):
   the 5 metrics that can be added up, compared per day.
 - Hop 3, the summary: daily product revenue rebuilt from silver vs gold_daily_revenue;
   6 metrics compared on all 739 calendar days (a day without orders counts as 0).
+- Hop 4, the star schema: the same daily query on silver's product lines and on
+  fact_order_lines (customer -1 turned back into "no customer"); all 7 metrics per day.
 - Keys: every line_id exactly once, in MySQL, bronze, and silver + rejected.
 - Every comparison is exact (Python Decimal, no tolerance). A difference is "explained" only
   when a test proves its cause (issue I-1); anything else is "unexplained".
@@ -43,6 +45,7 @@ MYSQL_TABLE = "raw_order_lines"
 BRONZE = "workspace.online_retail.bronze_order_lines"
 SILVER = "workspace.online_retail.silver_order_lines"
 REJECTED = "workspace.online_retail.silver_rejected_lines"
+FACT = "workspace.online_retail.fact_order_lines"
 
 N = 1_044_848
 EXPECTED_KEYS = {"id_rows": N, "distinct_ids": N, "min_id": 1, "max_id": N, "sum_ids": N * (N + 1) // 2}
@@ -169,6 +172,15 @@ print("Hop 3: silver vs gold ...")
 silver_product = by_day(databricks(sql_file("silver_daily_product.sql")))
 gold = by_day(databricks(sql_file("gold_daily_product.sql")))
 compare("3 silver vs gold", silver_product, gold, GOLD_METRICS, missing_is_zero=True)
+
+# Hop 4, the star schema: silver product lines vs the fact table, all 7 metrics per day.
+# The fact stores unknown customers as -1 (decision M3); NULLIF turns them back into NULL, so
+# "lines without customer" must still match silver exactly.
+print("Hop 4: silver product lines vs fact ...")
+silver_products = by_day(databricks(sql_file("daily_metrics.sql", f"(SELECT * FROM {SILVER} WHERE line_type = 'product') AS p")))
+fact_daily = by_day(databricks(sql_file("daily_metrics.sql",
+    f"(SELECT invoice, invoice_date, quantity, price, stock_code, NULLIF(customer_id, -1) AS customer_id FROM {FACT}) AS f")))
+compare("4 silver vs fact", silver_products, fact_daily, ALL_METRICS)
 
 # Keys: every line_id exactly once on each side
 print("Keys ...")

@@ -1,8 +1,8 @@
 # Online Retail Analytics: customer lifecycle and revenue drivers
 
 **Status: in progress.** The source database (MySQL) and the Databricks lakehouse (bronze,
-silver, gold) are built, and reconciled day by day with 0 unexplained differences. The
-reporting model (star schema) is next. The answer, findings and recommendations will go at the top of this page
+silver, gold) and the star schema are built, and reconciled day by day with 0 unexplained
+differences. The customer lifecycle analysis is next. The answer, findings and recommendations will go at the top of this page
 when the analysis is done.
 
 An end-to-end analytics project on about 1 million real order lines from a UK online
@@ -321,6 +321,7 @@ rejected share no `line_id`, and together give the same five numbers.
 | 1. MySQL vs bronze | 604 | 4,228 | 4,047 | 181 | 0 |
 | 2. bronze vs silver + rejected | 604 | 3,020 | 3,020 | 0 | 0 |
 | 3. silver vs gold | 739 | 4,434 | 4,434 | 0 | 0 |
+| 4. silver product lines vs fact (added with the star schema) | 604 | 4,228 | 4,228 | 0 | 0 |
 
 - **The copy is exact.** On every one of 604 days, order lines, revenue (to the 3rd decimal),
   units, invoices, cancellation lines and lines without a customer are identical in MySQL and
@@ -328,6 +329,7 @@ rejected share no `line_id`, and together give the same five numbers.
   and on each of them the gap equals the number of such codes (issue I-1).
 - **The cleaning removed exactly what the rules say,** day by day, and nothing else.
 - **The daily summary adds up to the order lines** on all 739 calendar days.
+- **The star schema's fact table equals silver's product lines** on every day and metric.
 - **Keys:** every `line_id` from 1 to 1,044,848 exists exactly once in MySQL, in bronze, and in
   silver + rejected together.
 - **The check itself was tested:** `--self-test` plants a deleted row and a price changed by
@@ -371,6 +373,24 @@ obvious query gives the right answer for a person, a dashboard or Genie.
 
 And for every table: 0 duplicate keys. For the fact table: 0 orphans (every key found in its
 dimension), 0 empty keys, and per day the same lines and revenue as silver's product lines.
+
+### Result: as expected
+
+Built by `databricks/04_star_schema.py`; diagram and query rules in
+[`docs/star_schema.md`](docs/star_schema.md).
+
+- **Every table has exactly the rows written down beforehand,** and every key is unique.
+- **0 orphans:** every fact row finds its day, customer, product and country.
+- **The money survives every join:** the fact joined to all four dimensions still totals
+  £18,927,399.067, the same as silver's product lines. The 227,089 guest lines (£2,568,806)
+  stay in, through customer `-1`.
+- **Per day, the fact equals silver's product lines** on all 7 metrics (reconciliation hop 4:
+  4,228 of 4,228 comparisons match, with customer `-1` turned back into "no customer").
+- **Keys are declared in Unity Catalog:** 5 primary keys and 4 foreign keys. Databricks does not
+  enforce them, which is why the checks above exist; the catalog and Genie use them to join.
+- **One count moved, explained:** 12 customers ordered from two countries in the fact, not the
+  13 seen in silver. Customer 12745's second country (EIRE) is on one manual adjustment line
+  only, and adjustments are not in the fact (decision M2).
 
 ## How to reproduce
 
@@ -426,8 +446,9 @@ yours needs a password, add `-p` to each `mysql` command; never commit a passwor
    .venv/bin/python scripts/04_run_notebook.py 01_bronze
    .venv/bin/python scripts/04_run_notebook.py 02_silver
    .venv/bin/python scripts/04_run_notebook.py 03_gold_daily
+   .venv/bin/python scripts/04_run_notebook.py 04_star_schema
    ```
-9. Reconcile MySQL, bronze, silver and gold day by day (exits with an error if any difference
+9. Reconcile MySQL, bronze, silver, gold and the star schema day by day (exits with an error if any difference
    is unexplained), and test that the check catches planted errors:
    ```bash
    .venv/bin/python scripts/06_reconcile.py
@@ -466,8 +487,10 @@ databricks/
   01_bronze.py         bronze_order_lines: as received, lineage columns, checks against MySQL
   02_silver.py         silver_order_lines and silver_rejected_lines: rules S1 to S10, checks
   03_gold_daily.py     gold_daily_revenue: one row per day, weather, bank holidays, checks
+  04_star_schema.py    fact_order_lines and 4 dimensions, declared keys, checks
 genie/                 the 40 test questions and their checked answers (later)
 docs/reconciliation/   issue log, summary and the day-by-metric result
+docs/star_schema.md    the star schema diagram and the rules for querying it
 docs/                  schema diagram, charts and the stakeholder memo (later)
 data/raw/              the downloaded dataset and the CSV (gitignored)
 data/export/           the Parquet files sent to Databricks (gitignored)

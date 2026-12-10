@@ -8,6 +8,7 @@ day-by-metric detail: `daily_results.csv`. Causes: `issue_log.md`.
 | 1 MySQL vs bronze | 604 | 4,228 | 4,047 | 181 | 0 |
 | 2 bronze vs silver+rejected | 604 | 3,020 | 3,020 | 0 | 0 |
 | 3 silver vs gold | 739 | 4,434 | 4,434 | 0 | 0 |
+| 4 silver vs fact | 604 | 4,228 | 4,228 | 0 | 0 |
 
 | Keys (line_id) | Rows | Distinct | Min | Max | Sum | Result |
 |---|---|---|---|---|---|---|
