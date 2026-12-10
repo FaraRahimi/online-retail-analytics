@@ -552,6 +552,55 @@ came back; 73.4% still Champions).
 orders (13.6% of revenue) cannot be followed over time; the group thresholds are fixed rules
 chosen from the profile, not optimised.
 
+## Revenue drivers
+
+**Question:** how much of daily revenue moves with things the shop does not control: weather,
+bank holidays, weekday and season? It tests the team's belief that "sales depend mostly on
+weather", and hypothesis H2 (season and weekday move daily revenue far more than weather does).
+
+**Decisions:**
+
+- **Model the log of daily net revenue,** so effects come out in percent (a busy month lifts
+  every weekday by a share, not by a fixed amount) and the few huge wholesale days do not steer
+  the result. Each effect is turned back into pounds at a typical day.
+- **Weather as anomalies:** each day's maximum temperature and sunshine minus the normal for
+  that calendar month, plus a wet-day flag (1 mm or more). Raw weather moves with the season:
+  summer is sunny and slow, so raw sunshine would look bad for sales.
+- **Judge every model on days it did not see: leave one month out.** Fit on 24 months, predict
+  the 25th, repeat for every month. Days inside one month resemble each other, so a random split
+  of days would make every model look better than it is.
+- **Only trading days are modelled:** 603 (the shop's one Saturday is a one-off and is left
+  out). The shop is closed on bank holidays, so holidays enter as "day before" and "day after"
+  flags.
+- **Confidence intervals allow for neighbouring days being alike** (HAC standard errors),
+  otherwise they would look more certain than they are.
+
+**The four models, from simplest to fullest:**
+
+| Model | Predicts a day's revenue from |
+|---|---|
+| M0. Flat | the average day |
+| M1. Baseline | the average for that weekday and calendar month |
+| M2. Calendar | weekday, month, year, day before and day after a bank holiday |
+| M3. Calendar + weather | M2 plus temperature anomaly, sunshine anomaly, wet day |
+
+**Expected, and the H2 test (written and committed before any model existed):**
+
+- 603 trading days, 25 months; every day predicted exactly once, by a model that never saw its
+  month. The baseline is always computable: every calendar month appears in at least two years.
+- **H2 is measured by how much each step lowers the out-of-sample error.** Calendar gain = error
+  of M0 minus error of M2; weather gain = error of M2 minus error of M3.
+  - **H2 holds** if the calendar gain is at least 10 times the weather gain (a weather gain of
+    zero or below counts as holding).
+  - **H2 is rejected** if the weather gain is at least as large as the calendar gain; that would
+    also be the only result that supports the team's belief.
+  - In between, H2 holds only in part.
+- Expected directions: Sunday below Thursday, November above February. For weather no
+  direction is expected; the question is whether any weather effect is big enough to matter. A
+  weather effect counts as "big enough to plan around" if a typical swing (a wet day, or one
+  standard deviation of temperature or sunshine anomaly) moves a typical day by 5% or more, with
+  a 95% range that excludes zero.
+
 ## How to reproduce
 
 Requirements: Python 3, MySQL 8 or later (`brew install mysql`, then
