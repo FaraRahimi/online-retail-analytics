@@ -1,7 +1,8 @@
 # Online Retail Analytics: customer lifecycle and revenue drivers
 
 **Status: in progress.** The source database (MySQL) and the Databricks lakehouse (bronze,
-silver, gold) are built and checked; the reconciliation between them is in progress. The answer, findings and recommendations will go at the top of this page
+silver, gold) are built, and reconciled day by day with 0 unexplained differences. The
+reporting model (star schema) is next. The answer, findings and recommendations will go at the top of this page
 when the analysis is done.
 
 An end-to-end analytics project on about 1 million real order lines from a UK online
@@ -271,7 +272,7 @@ cancellations -£470,809.37, over 604 trading days.
   MySQL (it ignores letter case), 5,131 after rule S5 (MySQL also keeps `47503J` with a
   trailing space apart). Both go in the reconciliation issue log.
 
-## Reconciliation (expected results, written before running)
+## Reconciliation
 
 Does the copy match the source, and did each step after it change only what it was meant to?
 The same numbers are computed in two places and compared **per day**, because a total that
@@ -288,7 +289,7 @@ an issue log with its cause. Done when no difference is unexplained.
   finding. A tolerance would hide the float problem this pipeline was built to avoid.
 - **Single rows too, by key:** every `line_id` must exist exactly once on each side.
 
-**Expected, per hop:**
+**Expected, per hop (written and committed before the reconciliation code existed):**
 
 | Hop | Compared | Grain | Metrics | Expected |
 |---|---|---|---|---|
@@ -312,6 +313,29 @@ rejected share no `line_id`, and together give the same five numbers.
   "explained" is a check, not a label.
 
 **Expected number of unexplained differences: 0.**
+
+### Result: as expected, 0 unexplained
+
+| Hop | Days | Comparisons | Match | Explained | Unexplained |
+|---|---|---|---|---|---|
+| 1. MySQL vs bronze | 604 | 4,228 | 4,047 | 181 | 0 |
+| 2. bronze vs silver + rejected | 604 | 3,020 | 3,020 | 0 | 0 |
+| 3. silver vs gold | 739 | 4,434 | 4,434 | 0 | 0 |
+
+- **The copy is exact.** On every one of 604 days, order lines, revenue (to the 3rd decimal),
+  units, invoices, cancellation lines and lines without a customer are identical in MySQL and
+  Databricks. The only differences are the 181 days with a stock code sold in both letter cases,
+  and on each of them the gap equals the number of such codes (issue I-1).
+- **The cleaning removed exactly what the rules say,** day by day, and nothing else.
+- **The daily summary adds up to the order lines** on all 739 calendar days.
+- **Keys:** every `line_id` from 1 to 1,044,848 exists exactly once in MySQL, in bronze, and in
+  silver + rejected together.
+- **The check itself was tested:** `--self-test` plants a deleted row and a price changed by
+  £0.001; both are caught on the right days, to the third decimal.
+
+Every difference, including two fixed earlier in the pipeline, is in
+[`docs/reconciliation/issue_log.md`](docs/reconciliation/issue_log.md); the summary and the
+full day-by-metric table are in the same folder.
 
 ## How to reproduce
 
@@ -368,6 +392,12 @@ yours needs a password, add `-p` to each `mysql` command; never commit a passwor
    .venv/bin/python scripts/04_run_notebook.py 02_silver
    .venv/bin/python scripts/04_run_notebook.py 03_gold_daily
    ```
+9. Reconcile MySQL, bronze, silver and gold day by day (exits with an error if any difference
+   is unexplained), and test that the check catches planted errors:
+   ```bash
+   .venv/bin/python scripts/06_reconcile.py
+   .venv/bin/python scripts/06_reconcile.py --self-test
+   ```
 
 ## Data source
 
@@ -391,15 +421,18 @@ scripts/
   03_upload_to_databricks.py   schema, landing volume, upload with size check
   04_run_notebook.py           copy a notebook to the workspace and run it on serverless
   05_fetch_reference_data.py   London weather and England bank holidays, landed as files
+  06_reconcile.py              day-by-day reconciliation of every hop, key check, self-test
 sql/mysql/
   01_schema.sql        database online_retail and table raw_order_lines, comments per column
   02_load.sql          LOAD DATA from the CSV, empty fields to NULL, warning count
   03_checks.sql        19 checks with expected numbers, all PASS
+sql/reconcile/         queries for the reconciliation; daily_metrics.sql runs unchanged on both engines
 databricks/
   01_bronze.py         bronze_order_lines: as received, lineage columns, checks against MySQL
   02_silver.py         silver_order_lines and silver_rejected_lines: rules S1 to S10, checks
   03_gold_daily.py     gold_daily_revenue: one row per day, weather, bank holidays, checks
 genie/                 the 40 test questions and their checked answers (later)
+docs/reconciliation/   issue log, summary and the day-by-metric result
 docs/                  schema diagram, charts and the stakeholder memo (later)
 data/raw/              the downloaded dataset and the CSV (gitignored)
 data/export/           the Parquet files sent to Databricks (gitignored)
