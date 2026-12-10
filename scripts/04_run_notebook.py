@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 from databricks.sdk import WorkspaceClient
+from databricks.sdk.errors import OperationFailed
 from databricks.sdk.service.jobs import NotebookTask, SubmitTask
 from databricks.sdk.service.workspace import ImportFormat, Language
 
@@ -52,7 +53,13 @@ waiter = w.jobs.submit(
     tasks=[SubmitTask(task_key=name.replace("-", "_"), notebook_task=NotebookTask(notebook_path=remote))],
 )
 print(f"Run page: {w.jobs.get_run(waiter.run_id).run_page_url}")
-run = waiter.result()
+try:
+    run = waiter.result()
+except OperationFailed:
+    # The run failed: show the notebook's own error message, not only "failed"
+    run = w.jobs.get_run(waiter.run_id)
+    output = w.jobs.get_run_output(run.tasks[0].run_id)
+    sys.exit(f"Notebook failed: {output.error}")
 
 # 3. Report the result and the notebook's own summary
 state = run.state

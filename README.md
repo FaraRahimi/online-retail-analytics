@@ -1,8 +1,8 @@
 # Online Retail Analytics: customer lifecycle and revenue drivers
 
 **Status: in progress.** The source database (MySQL) and the Databricks lakehouse (bronze,
-silver, gold) and the star schema are built, and reconciled day by day with 0 unexplained
-differences. The customer lifecycle analysis is next. The answer, findings and recommendations will go at the top of this page
+silver, gold) and the star schema are built and reconciled day by day with 0 unexplained
+differences; the customer lifecycle question is answered. Revenue drivers are next. The answer, findings and recommendations will go at the top of this page
 when the analysis is done.
 
 An end-to-end analytics project on about 1 million real order lines from a UK online
@@ -45,7 +45,8 @@ believable.
 **Hypotheses (written before any analysis):**
 
 - **H1 (lifecycle).** Most customers who leave the top group drop one group first rather than
-  disappearing at once, so there is an early-warning group worth targeting.
+  disappearing at once, so there is an early-warning group worth targeting. *(Restated before
+  any result, because with quarterly snapshots it could not fail; see Customer lifecycle.)*
 - **H2 (drivers).** For an online giftware shop, season and weekday move daily revenue far
   more than weather does. This challenges the team's second belief.
 - **H3 (self-service).** The assistant answers simple totals well, but fails more often on
@@ -462,9 +463,94 @@ December-to-March move is reported with that warning.
 
 - Per snapshot, the groups' spend adds up to the fact table's known-customer revenue in that
   12-month window, exactly.
-- 184 customers carry the large-order flag, at every snapshot.
+- 184 customers carry the large-order flag, at every snapshot. *Corrected before running:*
+  some of the 184 place their first order after December 2010, so they cannot be in the early
+  snapshots. The check became "184 flagged customers in total, and no customer's flag changes
+  between snapshots".
 - Every move between two snapshots starts and ends in a group: the movement table adds up to the
   customers of the earlier snapshot.
+
+### Result
+
+Built by `databricks/05_customer_lifecycle.py` (tables `gold_customer_snapshots`,
+`gold_segment_movement`, `gold_repeat_purchase_rate`, `gold_segment_retention`,
+`gold_champion_paths`); charts by `scripts/07_lifecycle_charts.py`. Every expected number
+matched: active customers and repeat customers at all four snapshots, spend adding up to the
+fact table, every customer in exactly one group, every move accounted for.
+
+**The group to protect: Champions.** About 700 to 800 customers (on 2011-09-30, 14% of all
+customers in the snapshot and 17% of active ones) bring 59% to 64% of 12-month spend at every snapshot.
+
+![Champions are 14% of customers and bring 63% of spend](docs/charts/lifecycle_customers_vs_spend.png)
+
+| Group, 2011-09-30 | Customers | Share | 12-month spend | Share |
+|---|---|---|---|---|
+| Champions | 734 | 13.6% | £5,009,479 | 62.9% |
+| Loyal | 972 | 18.0% | £1,331,765 | 16.7% |
+| New | 393 | 7.3% | £212,607 | 2.7% |
+| Occasional | 823 | 15.2% | £634,849 | 8.0% |
+| At risk | 495 | 9.1% | £458,556 | 5.8% |
+| Dormant | 946 | 17.5% | £317,817 | 4.0% |
+| Lapsed | 1,049 | 19.4% | -£4,347 | 0.0% |
+
+**The team's belief holds only in part.** Of the 681 Champions on 2011-03-31, 501 (73.6%) were
+still Champions six months later: just under the 75% bar set beforehand, so one in four was not.
+Over the six months that include Christmas (from 2010-12-31) it was 66.9%.
+
+**H1 (restated) is supported: a Champion's first step down is an early warning.** Of the 138
+Champions who dropped one step between March and June 2011, by September 58 (42%) had fallen
+further and 42 (30%) had climbed back. Over Christmas the gap is wider: 110 (47%) fell further,
+71 (30%) came back.
+
+![Of 138 Champions who dropped one step, more fell further than came back](docs/charts/lifecycle_champion_drops.png)
+
+**The group that is slipping: Loyal.** Half of Loyal customers drop a group every quarter
+(retention 48% and 50% in the two moves without Christmas, 35% over Christmas), and only 13% to
+16% move up. In those two moves, 894 Loyal customers moved down, holding £1.25M of 12-month
+spend: more money than any other group's downward moves (Champions: 281 customers, £0.82M).
+
+**KPI 3, segment retention** (same or a better group one quarter later, all customers):
+
+| From | Dec to Mar (Christmas) | Mar to Jun | Jun to Sep |
+|---|---|---|---|
+| Champions | 70.5% | 79.7% | 79.9% |
+| Loyal | 35.1% | 48.4% | 50.0% |
+| Occasional | 23.5% | 26.7% | 36.4% |
+| At risk | 50.9% | 56.4% | 62.5% |
+| Dormant | 59.5% | 55.8% | 68.2% |
+
+New is left out on purpose: a customer whose first order was in the last 90 days cannot fall
+below its rank one quarter later (the same arithmetic as H1), so its retention is 100% by
+construction. What matters for New is how many become repeat customers (Loyal or Champions) the
+next quarter: **20% of the Christmas newcomers** (156 of 763), against 40% (151 of 376) and 43%
+(139 of 325) of the newcomers of the next two quarters.
+
+**KPI 2, repeat purchase rate:** 66.4%, 63.6%, 64.0% and 63.3% at the four snapshots.
+
+**Sensitivity check (D3): the conclusions do not depend on the large-order customers.** Without
+the 184, every retention rate moves by less than half a point, the repeat purchase rate by less
+than a third of a point, and H1 and the belief test give the same answers (56 fell further vs 41
+came back; 73.4% still Champions).
+
+**Recommendations for the Head of E-commerce:**
+
+1. **Act on a Champion's first step down, not later.** Each quarter, list the Champions who
+   dropped to Loyal or Occasional (about 140 customers, £0.37M to £0.45M of 12-month spend).
+   More of them fall further than come back on their own, so this is the cheapest moment to
+   reach them.
+2. **Treat Loyal as the leak.** Half of Loyal customers drop each quarter and few move up,
+   with more spend at stake than any other group. A "next order" programme aimed at Loyal
+   customers is where retention budget moves the most money.
+3. **Give Christmas newcomers a reason to come back in January, and test every campaign.**
+   They become repeat customers at half the rate of other newcomers. And because this data
+   holds no campaigns, "on their own" is all it can show: keep a random holdout group out of
+   each campaign, so its effect can be measured instead of assumed.
+
+**Limitations:** no campaign data, so nothing here shows what contact changes; the four
+12-month windows overlap, so consecutive snapshots are not independent; the data starts on
+2009-12-01, so a few "New" customers at the first snapshot may have bought before; guest
+orders (13.6% of revenue) cannot be followed over time; the group thresholds are fixed rules
+chosen from the profile, not optimised.
 
 ## How to reproduce
 
@@ -521,6 +607,8 @@ yours needs a password, add `-p` to each `mysql` command; never commit a passwor
    .venv/bin/python scripts/04_run_notebook.py 02_silver
    .venv/bin/python scripts/04_run_notebook.py 03_gold_daily
    .venv/bin/python scripts/04_run_notebook.py 04_star_schema
+   .venv/bin/python scripts/04_run_notebook.py 05_customer_lifecycle
+   .venv/bin/python scripts/07_lifecycle_charts.py
    ```
 9. Reconcile MySQL, bronze, silver, gold and the star schema day by day (exits with an error if any difference
    is unexplained), and test that the check catches planted errors:
@@ -552,6 +640,7 @@ scripts/
   04_run_notebook.py           copy a notebook to the workspace and run it on serverless
   05_fetch_reference_data.py   London weather and England bank holidays, landed as files
   06_reconcile.py              day-by-day reconciliation of every hop, key check, self-test
+  07_lifecycle_charts.py       the two customer-lifecycle charts in docs/charts/
 sql/mysql/
   01_schema.sql        database online_retail and table raw_order_lines, comments per column
   02_load.sql          LOAD DATA from the CSV, empty fields to NULL, warning count
@@ -562,9 +651,11 @@ databricks/
   02_silver.py         silver_order_lines and silver_rejected_lines: rules S1 to S10, checks
   03_gold_daily.py     gold_daily_revenue: one row per day, weather, bank holidays, checks
   04_star_schema.py    fact_order_lines and 4 dimensions, declared keys, checks
+  05_customer_lifecycle.py  customer groups at 4 snapshots, movement, KPIs 2 and 3, H1 test
 genie/                 the 40 test questions and their checked answers (later)
 docs/reconciliation/   issue log, summary and the day-by-metric result
 docs/star_schema.md    the star schema diagram and the rules for querying it
+docs/charts/           charts used in this README
 docs/                  schema diagram, charts and the stakeholder memo (later)
 data/raw/              the downloaded dataset and the CSV (gitignored)
 data/export/           the Parquet files sent to Databricks (gitignored)
