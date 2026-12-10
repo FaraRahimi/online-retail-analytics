@@ -2,7 +2,8 @@
 
 **Status: in progress.** The source database (MySQL) and the Databricks lakehouse (bronze,
 silver, gold) and the star schema are built and reconciled day by day with 0 unexplained
-differences; the customer lifecycle question is answered. Revenue drivers are next. The answer, findings and recommendations will go at the top of this page
+differences; the customer lifecycle and revenue driver questions are answered. Self-service (dashboard and
+Genie) is next. The answer, findings and recommendations will go at the top of this page
 when the analysis is done.
 
 An end-to-end analytics project on about 1 million real order lines from a UK online
@@ -48,7 +49,8 @@ believable.
   disappearing at once, so there is an early-warning group worth targeting. *(Restated before
   any result, because with quarterly snapshots it could not fail; see Customer lifecycle.)*
 - **H2 (drivers).** For an online giftware shop, season and weekday move daily revenue far
-  more than weather does. This challenges the team's second belief.
+  more than weather does. This challenges the team's second belief. *(Held: see Revenue
+  drivers.)*
 - **H3 (self-service).** The assistant answers simple totals well, but fails more often on
   questions that need a business rule (net revenue, cancellations, active customers).
 
@@ -601,6 +603,67 @@ weather", and hypothesis H2 (season and weekday move daily revenue far more than
   standard deviation of temperature or sunshine anomaly) moves a typical day by 5% or more, with
   a 95% range that excludes zero.
 
+### Result
+
+Analysis in [`analysis/06_revenue_drivers.ipynb`](analysis/06_revenue_drivers.ipynb) (outputs
+saved, readable on GitHub). Every expected count matched: 603 trading days, 25 months, every day
+predicted once by models that never saw its month. One change from the plan, stated in the
+notebook: "year" enters as a straight-line trend, because December 2009 is the only month of 2009
+and a 2009 term cannot be estimated when that month is left out. The main error measure (MAPE)
+was named in the notebook before the results were printed; the verdict is given on two measures.
+
+**H2 holds, by the rule written beforehand.** The calendar cuts the out-of-sample error by 15.1
+points; adding weather cuts it by 0.26 more, about 58 times less (the bar was 10). The same
+verdict on the second error measure. The team's belief that sales depend mostly on weather is
+not supported.
+
+![The calendar explains daily revenue; weather adds almost nothing](docs/charts/drivers_model_error.png)
+
+| Model | Error on unseen months (MAPE) | RMSE (log) |
+|---|---|---|
+| M0. Flat | 47.7% | 53.6% |
+| M1. Baseline | 37.2% | 44.4% |
+| M2. Calendar | 32.6% | 38.9% |
+| M3. Calendar + weather | 32.4% | 38.8% |
+
+**The effects, each with the others held fixed** (typical trading day £27,660; full table in
+the notebook):
+
+![Season and weekday move revenue far more than weather; only rain shows a lift](docs/charts/drivers_effects.png)
+
+- **Season:** November +163% against February (+£45,000 a day; 95% range +£35,000 to +£56,600),
+  October +101%, September +67%. The Christmas run-up starts in September.
+- **Weekday:** Sunday -55% against Thursday (-£15,100), Friday -23%, Wednesday -18%, Monday -10%.
+- **Around bank holidays:** the day before -26%, the day after -24% (9 days each, so wide ranges).
+- **Trend:** +2.3% a year, range -4.9% to +10.0%: no clear growth between the two years.
+- **Temperature and sunshine:** no measurable effect (under 1% for a typical swing, ranges on
+  both sides of zero).
+- **Rain is the one weather exception.** A wet day: +10% (+£2,800; 95% range +£440 to +£5,360),
+  which meets the bar set beforehand. Plausible (people stay in and shop online), but not
+  robust: modelled in pounds instead of log, it is +6% with a range that crosses zero. Read it
+  as "probably a small lift on rainy days", not a planning rule.
+- **Why the anomalies mattered:** with raw sunshine and no calendar, each hour of sun looks like
+  -1.6% (a range that excludes zero). That is "summer is slow" in disguise; with the calendar in
+  the model it disappears.
+
+**Recommendations for the Head of E-commerce:**
+
+1. **Plan campaigns by the calendar, not the forecast.** Start the Christmas push in September,
+   when revenue is already two thirds above February, and put the budget into September to
+   November. Weather-triggered campaigns would chase an effect that is small at best.
+2. **Use the weekday pattern.** Thursday is the strongest day and Sunday brings less than half
+   of it: compare daily results like for like (this Sunday with last Sunday, not with Thursday),
+   and when a campaign is tested, compare it on the same weekdays.
+3. **Treat the days around bank holidays as short days** (about a quarter below normal) when
+   reading daily results and setting targets, and test the rain lift with a small rainy-day
+   email before building anything on it.
+
+**Limitations:** the model leaves about half of day-to-day variation unexplained (in-sample R²
+0.53), mostly large wholesale orders that no calendar or weather predicts; December is
+predicted worst, because revenue falls away inside the month as Christmas approaches, which a
+month term cannot capture; London weather stands in for the weather of all UK customers; two
+years give only two of each month, so each month's effect rests on about 50 days.
+
 ## How to reproduce
 
 Requirements: Python 3, MySQL 8 or later (`brew install mysql`, then
@@ -659,6 +722,10 @@ yours needs a password, add `-p` to each `mysql` command; never commit a passwor
    .venv/bin/python scripts/04_run_notebook.py 05_customer_lifecycle
    .venv/bin/python scripts/07_lifecycle_charts.py
    ```
+10. Run the revenue drivers notebook (writes its outputs and the two charts):
+    ```bash
+    .venv/bin/jupyter nbconvert --to notebook --execute --inplace analysis/06_revenue_drivers.ipynb
+    ```
 9. Reconcile MySQL, bronze, silver, gold and the star schema day by day (exits with an error if any difference
    is unexplained), and test that the check catches planted errors:
    ```bash
@@ -702,6 +769,8 @@ databricks/
   04_star_schema.py    fact_order_lines and 4 dimensions, declared keys, checks
   05_customer_lifecycle.py  customer groups at 4 snapshots, movement, KPIs 2 and 3, H1 test
 genie/                 the 40 test questions and their checked answers (later)
+analysis/
+  06_revenue_drivers.ipynb   four models, leave-one-month-out test, effects in pounds, checks
 docs/reconciliation/   issue log, summary and the day-by-metric result
 docs/star_schema.md    the star schema diagram and the rules for querying it
 docs/charts/           charts used in this README
