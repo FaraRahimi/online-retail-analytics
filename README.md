@@ -1,7 +1,7 @@
 # Online Retail Analytics: customer lifecycle and revenue drivers
 
-**Status: in progress.** The source database (MySQL) is built and validated; the Databricks
-lakehouse is next. The answer, findings and recommendations will go at the top of this page
+**Status: in progress.** The source database (MySQL) and the Databricks lakehouse (bronze,
+silver, gold) are built and checked; the reconciliation between the two is next. The answer, findings and recommendations will go at the top of this page
 when the analysis is done.
 
 An end-to-end analytics project on about 1 million real order lines from a UK online
@@ -101,7 +101,7 @@ both ways shows whether the conclusion depends on them.
 - **Weather:** daily maximum temperature, rain and sunshine for London. 92% of order lines
   come from UK customers and the shop is UK-based, so London weather is a stand-in for the
   customers' weather, not a measure of it.
-- **Bank holidays:** England and Wales.
+- **Bank holidays:** England.
 - **Known data issues, handled by written rules in the cleaning step:** the two source sheets
   overlap on 1 to 9 December 2010; exact duplicate rows; missing customer IDs; cancellations;
   non-product stock codes; bad-debt adjustments; zero and negative prices; partial first and
@@ -184,7 +184,94 @@ out in Python first, so two separate tools have to agree. All 19 pass, including
 `85123a` (99 rows) count as one code; Python and Spark count them as two. Both numbers are
 checked on purpose, and the difference goes into the reconciliation issue log.
 
-## How to reproduce (so far)
+## Lakehouse (Databricks)
+
+The order lines travel from MySQL to Databricks as a file, then through three Delta layers.
+Databricks Free Edition cannot reach a database on a laptop, so the hand-over is a Parquet
+extract; in a company the same step is a scheduled connector.
+
+```
+MySQL raw_order_lines
+  -> scripts/02_extract_from_mysql.py   Parquet extract, fixed column types
+  -> scripts/03_upload_to_databricks.py volume /Volumes/workspace/online_retail/landing
+  -> databricks/01_bronze.py            bronze_order_lines        as received, + lineage
+  -> databricks/02_silver.py            silver_order_lines        cleaned with rules S1 to S10
+                                        silver_rejected_lines     removed rows, with the rule
+  -> databricks/03_gold_daily.py        gold_daily_revenue        one row per day, + weather, holidays
+     (scripts/05_fetch_reference_data.py lands the weather and holiday files it joins)
+```
+
+Everything runs from the laptop through the Databricks Python SDK: no notebook is edited in the
+browser. `scripts/04_run_notebook.py <name>` copies a notebook from `databricks/` into the
+workspace and runs it on serverless compute, so the files in this repo are the master copy.
+Every notebook ends with checks and stops the run if one fails.
+
+### The tables
+
+| Table | Grain | Rows | What it is for |
+|---|---|---|---|
+| `bronze_order_lines` | one order line | 1,044,848 | the extract exactly as received, plus `_ingested_at` and `_source_file` |
+| `silver_order_lines` | one order line | 1,027,004 | cleaned and labelled; the base for everything after |
+| `silver_rejected_lines` | one order line | 17,844 | removed rows, unchanged, with `reject_reason` |
+| `gold_daily_revenue` | one calendar day | 739 | daily net revenue with London weather and England bank holidays |
+| `ref_weather_london_daily` | one day | 739 | Open-Meteo daily weather, central London |
+| `ref_bank_holidays_england` | one holiday | 21 | England bank holidays in the period |
+
+Every table and every silver and gold column has a description in the catalog, which is also
+what the Genie assistant reads later.
+
+### Cleaning rules (bronze to silver)
+
+Written down before the silver code, each one based on a profile of the bronze table. A row is
+removed by the first rule it matches, and removed rows are kept in `silver_rejected_lines`, so
+any rule can be checked or undone.
+
+| Rule | Issue found | Action | Rows | Revenue |
+|---|---|---|---|---|
+| S1 | exact duplicate rows (all 8 source columns equal) | keep the first copy, remove the others | 11,812 | £54,228.42 |
+| S2 | price 0: stock corrections ("damaged", "lost"), all 4,275 missing descriptions | remove | 6,014 | £0 |
+| S3 | test products `TEST001`, `TEST002` | remove | 14 | £203.50 |
+| S4 | two giant orders (80,995 and 74,215 units) cancelled 12 and 16 minutes later | remove sale and cancellation | 4 | £0 |
+| S5 | 173 stock codes in two letter cases (`85123A`, `85123a`), same product | upper-case, trim | | |
+| S6 | descriptions with outer or repeated spaces | trim, collapse | | |
+| S7 | postage, fees, adjustments, discounts, samples, vouchers | label `line_type`; only `product` is revenue | | |
+| S8 | cancellations (invoice starts with `C`) | keep as negative revenue, flag | | |
+| S9 | no customer ID | keep for revenue, flag `has_customer` | | |
+| S10 | revenue is not a column | `quantity * price`, exact decimal | | |
+
+**The one rule that cannot be proven:** S1. The shop does put the same product on one invoice
+twice (10,894 times with different quantities), so some exact repeats may be real. Removing
+them is the conservative choice; the £54,228 (0.29% of the total) is the size of the doubt.
+
+**Checks, all passing:** bronze rows = silver rows + removed rows, with no row in both; the
+bronze money total = silver total + removed total, to the penny; S1 removes the same 11,812
+copies MySQL counted; no zero price, missing description or lower-case stock code is left.
+
+### Revenue after cleaning
+
+| `line_type` | Lines | Revenue (GBP) |
+|---|---|---|
+| product | 1,021,268 | 18,927,399.07 |
+| postage | 3,771 | 433,410.51 |
+| voucher | 78 | 1,686.61 |
+| sample | 101 | -5,991.11 |
+| discount | 173 | -12,879.63 |
+| adjustment | 1,461 | -223,359.07 |
+| fee | 152 | -264,936.18 |
+
+**Net revenue (KPI 1): £18,927,399.07** = gross product sales £19,398,208.44 + product
+cancellations -£470,809.37, over 604 trading days.
+
+### Found while building, used later
+
+- **The shop never trades on a bank holiday** (0 of 21) and closes from 24 to 31 December.
+  With Saturdays (1 traded in two years), these are closed days, not bad days. So the revenue
+  model can only look at bank holidays through the days around them.
+- **Stock code counts differ between the systems on purpose:** 5,305 in bronze, 5,132 in
+  MySQL (it ignores letter case), 5,131 after rule S5 (MySQL also keeps `47503J` with a
+  trailing space apart). Both go in the reconciliation issue log.
+
+## How to reproduce
 
 Requirements: Python 3, MySQL 8 or later (`brew install mysql`, then
 `brew services start mysql`), run from the repo root.
@@ -214,6 +301,32 @@ Requirements: Python 3, MySQL 8 or later (`brew install mysql`, then
 These commands assume a local MySQL `root` user without a password, the Homebrew default. If
 yours needs a password, add `-p` to each `mysql` command; never commit a password.
 
+6. Connect to Databricks (a free Databricks Free Edition
+   account is enough). Add a profile to `~/.databrickscfg`, outside this repo:
+   ```
+   [online-retail]
+   host      = https://<your-workspace>.cloud.databricks.com
+   auth_type = external-browser
+   ```
+   Then run the check; the first run opens the browser to log in, and the login is cached
+   outside the repo, so no password or token is stored in the project:
+   ```bash
+   .venv/bin/python scripts/00_check_databricks.py
+   ```
+7. Extract from MySQL, upload, and fetch the weather and holiday files:
+   ```bash
+   .venv/bin/python scripts/02_extract_from_mysql.py
+   .venv/bin/python scripts/03_upload_to_databricks.py
+   .venv/bin/python scripts/05_fetch_reference_data.py
+   ```
+8. Build the lakehouse, in this order. Each run prints a link to the run page and the
+   notebook's summary, and fails if any check fails:
+   ```bash
+   .venv/bin/python scripts/04_run_notebook.py 01_bronze
+   .venv/bin/python scripts/04_run_notebook.py 02_silver
+   .venv/bin/python scripts/04_run_notebook.py 03_gold_daily
+   ```
+
 ## Data source
 
 - **Order data:** Chen, D. (2012). *Online Retail II* [Dataset]. UCI Machine Learning
@@ -230,14 +343,23 @@ yours needs a password, add `-p` to each `mysql` command; never commit a passwor
 
 ```
 scripts/
-  01_xlsx_to_csv.py    Excel to one CSV: sheet overlap removed, row count check, checksum
+  00_check_databricks.py       Databricks connection check (browser login, no secrets)
+  01_xlsx_to_csv.py            Excel to one CSV: sheet overlap removed, row count check, checksum
+  02_extract_from_mysql.py     MySQL to Parquet, fixed types, checked against MySQL
+  03_upload_to_databricks.py   schema, landing volume, upload with size check
+  04_run_notebook.py           copy a notebook to the workspace and run it on serverless
+  05_fetch_reference_data.py   London weather and England bank holidays, landed as files
 sql/mysql/
   01_schema.sql        database online_retail and table raw_order_lines, comments per column
   02_load.sql          LOAD DATA from the CSV, empty fields to NULL, warning count
   03_checks.sql        19 checks with expected numbers, all PASS
-databricks/            Databricks notebooks, numbered in run order (next phase)
+databricks/
+  01_bronze.py         bronze_order_lines: as received, lineage columns, checks against MySQL
+  02_silver.py         silver_order_lines and silver_rejected_lines: rules S1 to S10, checks
+  03_gold_daily.py     gold_daily_revenue: one row per day, weather, bank holidays, checks
 genie/                 the 40 test questions and their checked answers (later)
 docs/                  schema diagram, charts and the stakeholder memo (later)
 data/raw/              the downloaded dataset and the CSV (gitignored)
+data/export/           the Parquet files sent to Databricks (gitignored)
 requirements.txt       the Python packages and versions
 ```
