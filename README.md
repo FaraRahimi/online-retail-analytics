@@ -1,7 +1,8 @@
 # Online Retail Analytics: customer lifecycle and revenue drivers
 
-**Status: in progress.** Phase 0 (define and set up) is under way. The answer, findings and
-recommendations will go at the top of this page when the analysis is done.
+**Status: in progress.** The source database (MySQL) is built and validated; the Databricks
+lakehouse is next. The answer, findings and recommendations will go at the top of this page
+when the analysis is done.
 
 An end-to-end analytics project on about 1 million real order lines from a UK online
 retailer: from a MySQL source database, through a Databricks lakehouse (PySpark, Delta
@@ -134,6 +135,85 @@ script's output is a test, not just a result.
   stage; duplicates are a real source problem and stay in the source database, to be handled
   by a written rule in the cleaning step.
 
+## Source database (MySQL)
+
+The shop's operational database, as the starting point of the pipeline: one table,
+`raw_order_lines`, holding every order line as received. Nothing is cleaned here except the
+overlap between the two source sheets (key decision P1 below). Duplicates, cancellations,
+missing customer IDs and the other data problems are real source problems, so they stay in
+and are handled by written rules in the lakehouse.
+
+**Table `raw_order_lines`:** the eight source columns with plain names (`invoice`,
+`stock_code`, `description`, `quantity`, `invoice_date`, `price`, `customer_id`, `country`)
+plus `line_id`, a row number MySQL assigns in load order. The data has exact duplicate rows,
+so no combination of the source columns identifies a row; `line_id` does, which lets one row be
+traced from MySQL into Databricks. Every column has a comment with its source name and range.
+
+Type choices that matter:
+
+- `price` is `DECIMAL(10,3)`: an exact number with 3 decimals, because prices of 0.001 exist
+  and 2 decimals would silently round them to 0.00.
+- `customer_id` and `description` are the only columns allowed to be empty, and empty means
+  `NULL`. A missing customer loaded as 0 would count as one very large customer.
+- Text is `utf8mb4`, so the pound sign in gift voucher descriptions is stored correctly.
+
+**Load decisions:**
+
+- **P1. The sheet overlap is removed while converting to CSV.** 1 to 9 December 2010 is in both
+  yearly sheets; sheet 2 is used only from 2010-12-10. The overlap comes from how the source
+  file was split into two sheets, not from the shop's database, which holds each order once.
+- **P2. `line_id` as the row identity**, for the reason above.
+- **Backslashes are ordinary text** (`ESCAPED BY ''`): 12 descriptions contain one, and MySQL's
+  default would read it as an escape character and change the text.
+- **Warnings are counted after the load.** Loading a local file makes MySQL turn bad values into
+  warnings instead of stopping, so a problem would load silently. The load must show 0.
+
+**Validation:** `sql/mysql/03_checks.sql` runs 19 checks, each with its expected number worked
+out in Python first, so two separate tools have to agree. All 19 pass, including:
+
+| Check | Result |
+|---|---|
+| Rows loaded | 1,044,848 |
+| Total quantity x price | 18,909,762.118 GBP, equal to the Python checksum |
+| Missing customer IDs | 235,287, all `NULL`, none 0 |
+| Date range | 2009-12-01 07:45 to 2011-12-09 12:50 |
+| Cancellation lines, bad-debt lines, exact duplicates | 19,165, 6 and 11,812, all still in |
+
+**Known difference for the reconciliation:** MySQL counts 5,132 distinct stock codes, Python
+5,305. MySQL's default text comparison ignores letter case, so `85123A` (5,711 rows) and
+`85123a` (99 rows) count as one code; Python and Spark count them as two. Both numbers are
+checked on purpose, and the difference goes into the reconciliation issue log.
+
+## How to reproduce (so far)
+
+Requirements: Python 3, MySQL 8 or later (`brew install mysql`, then
+`brew services start mysql`), run from the repo root.
+
+1. Download the dataset (see Data source) and unzip `online_retail_II.xlsx` into `data/raw/`.
+2. Create the Python environment:
+   ```bash
+   python3 -m venv .venv
+   .venv/bin/pip install -r requirements.txt
+   ```
+3. Convert the Excel file to one CSV. It stops with an error if the row count is not 1,044,848:
+   ```bash
+   .venv/bin/python scripts/01_xlsx_to_csv.py
+   ```
+4. Allow MySQL to load a local file (once per MySQL install):
+   ```bash
+   mysql -u root -e "SET PERSIST local_infile = 1;"
+   ```
+5. Build, load and check the source database, always in this order (`01` drops the table):
+   ```bash
+   mysql -u root < sql/mysql/01_schema.sql
+   mysql -u root --local-infile=1 < sql/mysql/02_load.sql
+   mysql -u root -t < sql/mysql/03_checks.sql
+   ```
+   The load prints `0` (warnings), and every check prints `PASS`.
+
+These commands assume a local MySQL `root` user without a password, the Homebrew default. If
+yours needs a password, add `-p` to each `mysql` command; never commit a password.
+
 ## Data source
 
 - **Order data:** Chen, D. (2012). *Online Retail II* [Dataset]. UCI Machine Learning
@@ -149,9 +229,15 @@ script's output is a test, not just a result.
 ## Project structure
 
 ```
-data/raw/        the downloaded dataset (gitignored)
-sql/mysql/       MySQL schema, load and checks
-databricks/      Databricks notebooks, numbered in run order
-genie/           the 40 test questions and their checked answers
-docs/            schema diagram, charts and the stakeholder memo
+scripts/
+  01_xlsx_to_csv.py    Excel to one CSV: sheet overlap removed, row count check, checksum
+sql/mysql/
+  01_schema.sql        database online_retail and table raw_order_lines, comments per column
+  02_load.sql          LOAD DATA from the CSV, empty fields to NULL, warning count
+  03_checks.sql        19 checks with expected numbers, all PASS
+databricks/            Databricks notebooks, numbered in run order (next phase)
+genie/                 the 40 test questions and their checked answers (later)
+docs/                  schema diagram, charts and the stakeholder memo (later)
+data/raw/              the downloaded dataset and the CSV (gitignored)
+requirements.txt       the Python packages and versions
 ```
