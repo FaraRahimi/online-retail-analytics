@@ -2,6 +2,8 @@
 
 Written by `scripts/10_genie_eval.py score` from the saved answers and the hand review.
 
+The questions and saved answers (`questions.csv`, `round*_answers.csv`) keep the calendar dates Genie was actually asked; the write-ups label years as Y1 (the first full year) and Y2 (the final year).
+
 | Question type | Round 1 | Round 2 |
 |---|---|---|
 | Simple (20) | 19 of 20, 95% | 18 of 20, 90% |
@@ -19,5 +21,5 @@ Written by `scripts/10_genie_eval.py score` from the saved answers and the hand 
 
 **Where the hand review changed the automatic verdict:**
 
-- round 1 S04: automatic False, by hand yes (right (November 2011), shown as year and month in two columns, which the automatic check cannot read)
+- round 1 S04: automatic False, by hand yes (right (November, Y2), shown as year and month in two columns, which the automatic check cannot read)
 - round 1 R03: automatic False, by hand yes (-2.43%: right size, negative sign explained in the text; judged by the same sign allowance as R02 (counted wrong, H3 would still hold))

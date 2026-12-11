@@ -34,10 +34,14 @@ MONTHS = ["January", "February", "March", "April", "May", "June", "July", "Augus
           "September", "October", "November", "December"]
 SEGMENTS = ["Champions", "Loyal", "New", "Occasional", "At risk", "Dormant", "Lapsed"]
 
+# Month labels by data year, in time order: Dec Y0, Jan Y1, ... Dec Y2
+MONTH_LABELS = ["Dec Y0"] + [f"{m[:3]} Y{y}" for y in (1, 2) for m in MONTHS]
+
 # 1. The datasets: one query each, business rules applied here, not in the widgets
 DATASETS = {
     "ds_monthly": ("Revenue by month", f"""
-        SELECT DATE_TRUNC('MONTH', date) AS month, SUM(gross_sales) AS gross_sales,
+        SELECT CONCAT(DATE_FORMAT(DATE_TRUNC('MONTH', date), 'MMM'), ' Y', YEAR(date) - 2009) AS month,
+               SUM(gross_sales) AS gross_sales,
                SUM(net_revenue) AS net_revenue
         FROM {T}gold_daily_revenue GROUP BY 1"""),
     "ds_kpis": ("Headline numbers", f"""
@@ -55,10 +59,11 @@ DATASETS = {
         FROM {T}fact_order_lines f JOIN {T}dim_product p ON f.stock_code = p.stock_code
         GROUP BY 1 ORDER BY 2 DESC LIMIT 10"""),
     "ds_segments": ("Customers per group and snapshot", f"""
-        SELECT DATE_FORMAT(snapshot_date, 'MMM yyyy') AS snapshot, snapshot_date, segment,
-               COUNT(*) AS customers, SUM(spend) AS spend
-        FROM {T}gold_customer_snapshots GROUP BY ALL"""),
-    "ds_latest": ("Customer headline numbers, September 2011", f"""
+        SELECT CONCAT('Snapshot ', DENSE_RANK() OVER (ORDER BY snapshot_date), ' (',
+                      DATE_FORMAT(snapshot_date, 'MMM'), ' Y', YEAR(snapshot_date) - 2009, ')') AS snapshot, *
+        FROM (SELECT snapshot_date, segment, COUNT(*) AS customers, SUM(spend) AS spend
+              FROM {T}gold_customer_snapshots GROUP BY ALL)"""),
+    "ds_latest": ("Customer headline numbers, latest snapshot", f"""
         SELECT COUNT_IF(s.is_active) AS active_customers,
                COUNT_IF(s.segment = 'Champions') AS champions,
                SUM(CASE WHEN s.segment = 'Champions' THEN s.spend END) / SUM(s.spend) AS champions_share,
@@ -68,15 +73,15 @@ DATASETS = {
           ON r.snapshot_date = s.snapshot_date AND r.population = 'all customers'
         WHERE s.snapshot_date = DATE'2011-09-30'"""),
     "ds_retention": ("Group retention (KPI 3)", f"""
-        SELECT segment, CONCAT(DATE_FORMAT(from_snapshot, 'MMM yyyy'), ' to ',
-                               DATE_FORMAT(to_snapshot, 'MMM yyyy')) AS move,
+        SELECT segment, CONCAT(DATE_FORMAT(from_snapshot, 'MMM'), ' Y', YEAR(from_snapshot) - 2009, ' to ',
+                               DATE_FORMAT(to_snapshot, 'MMM'), ' Y', YEAR(to_snapshot) - 2009) AS move,
                customers, retention_rate
         FROM {T}gold_segment_retention
         WHERE population = 'all customers' AND segment IN ('Champions', 'Loyal', 'At risk')
         ORDER BY from_rank, from_snapshot"""),
     "ds_paths": ("Where Champions went over two quarters", f"""
-        SELECT CONCAT(DATE_FORMAT(start_snapshot, 'MMM yyyy'), ' to ',
-                      DATE_FORMAT(end_snapshot, 'MMM yyyy')) AS period, outcome, customers
+        SELECT CONCAT(DATE_FORMAT(start_snapshot, 'MMM'), ' Y', YEAR(start_snapshot) - 2009, ' to ',
+                      DATE_FORMAT(end_snapshot, 'MMM'), ' Y', YEAR(end_snapshot) - 2009) AS period, outcome, customers
         FROM {T}gold_champion_paths
         WHERE population = 'all customers' AND outcome <> 'stayed Champions twice'"""),
     "ds_calendar": ("Average trading day by month and weekday", f"""
@@ -182,8 +187,9 @@ def table(name, ds, columns, title, x, y, w, h):
 
 page_revenue = [
     text("rev_title", ["## Revenue\n", "\n",
-                       "Net revenue = product sales minus cancellations, in pounds. 1 December 2009 "
-                       "to 9 December 2011 (December 2011 is a part month). The shop is closed on "
+                       "Net revenue = product sales minus cancellations, in pounds. 1 December Y0 to "
+                       "9 December Y2 (Y0 = the opening December, Y1 = the first full year, Y2 = the final "
+                       "year; the last December is a part month). The shop is closed on "
                        "Saturdays, bank holidays and 24 to 31 December."], 0, 0, 12, 2),
     counter("kpi_net", "ds_monthly", "net_revenue", "Net revenue", GBP, 0, 2, period=True),
     counter("kpi_gross", "ds_monthly", "gross_sales", "Gross sales", GBP, 3, 2, period=True),
@@ -191,7 +197,7 @@ page_revenue = [
     counter("kpi_customers", "ds_kpis", "customers", "Customers who placed an order", None, 9, 2,
             description="Guests and customers who only cancelled are not counted"),
     chart("rev_month", "line", "ds_monthly", "month", "net_revenue", "SUM", "Net revenue by month",
-          0, 5, 12, 6, dim_scale="temporal", dim_title="Month", measure_title="Net revenue"),
+          0, 5, 12, 6, order=MONTH_LABELS, dim_title="Month", measure_title="Net revenue"),
     chart("rev_products", "bar", "ds_products", "product", "net_revenue", "SUM",
           "Top 10 products by net revenue", 0, 11, 6, 7, horizontal=True, sort_by_value=True,
           dim_title="Product", measure_title="Net revenue"),
@@ -206,11 +212,11 @@ page_customers = [
                         "Each quarter end, every customer is placed in one group by fixed rules on "
                         "the last 12 months (recency and number of orders). Lapsed = no order in 12 "
                         "months. Guests are not included."], 0, 0, 12, 2),
-    counter("kpi_active", "ds_latest", "active_customers", "Active customers, Sep 2011", None, 0, 2),
-    counter("kpi_champions", "ds_latest", "champions", "Champions, Sep 2011", None, 3, 2),
+    counter("kpi_active", "ds_latest", "active_customers", "Active customers, 30 Sep Y2", None, 0, 2),
+    counter("kpi_champions", "ds_latest", "champions", "Champions, 30 Sep Y2", None, 3, 2),
     counter("kpi_champ_share", "ds_latest", "champions_share", "Champions' share of spend", PCT, 6, 2,
-            description="12 months to September 2011"),
-    counter("kpi_repeat", "ds_latest", "repeat_purchase_rate", "Repeat purchase rate, Sep 2011", PCT, 9, 2,
+            description="12 months to 30 Sep Y2, the latest snapshot"),
+    counter("kpi_repeat", "ds_latest", "repeat_purchase_rate", "Repeat purchase rate, 30 Sep Y2", PCT, 9, 2,
             description="Active customers with 2 or more orders in 12 months"),
     chart("cust_groups", "bar", "ds_segments", "segment", "customers", "SUM",
           "Customers per group at each snapshot", 0, 5, 12, 6, fmt=None, order=SEGMENTS,

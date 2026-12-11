@@ -8,7 +8,8 @@ and a natural-language assistant the business can query, tested for accuracy.
 ## The answer
 
 For the Head of E-commerce of a UK online giftware shop, from 1,021,268 real product order lines
-(December 2009 to December 2011), checked day by day from the source database to the reporting
+over 24 months of trading (two Christmas seasons; source and date labels under
+[Data source](#data-source)), checked day by day from the source database to the reporting
 tables with 0 unexplained differences. The one-page version is [the memo](docs/memo.md).
 
 1. **Customers: the best customers do not stay loyal on their own, and the biggest leak is the
@@ -121,7 +122,7 @@ k-means clustering (the clusters are recalculated each run and mean different th
 time, so movement between them cannot be tracked).
 
 **2. Each snapshot looks back 12 months, taken at each quarter end.** Snapshots on
-31 Dec 2010, 31 Mar 2011, 30 Jun 2011 and 30 Sep 2011: four snapshots, three movements. Each
+31 Dec Y1, 31 Mar Y2, 30 Jun Y2 and 30 Sep Y2: four snapshots, three movements. Each
 one covers a full year, so the Christmas peak is inside every snapshot instead of filling one
 quarter and emptying the next. Rejected: calendar quarters, where the post-Christmas drop
 would look like customers leaving when it is only the season.
@@ -133,7 +134,8 @@ both ways shows whether the conclusion depends on them.
 
 ## Scope and data plan
 
-- **Period:** all order lines from 2009-12-01 to 2011-12-09.
+- **Period:** all order lines from 1 December Y0 to 9 December Y2 (25 months; years are labelled
+  Y0, Y1 and Y2, see [Data source](#data-source)).
 - **Level of detail:** one row per product per invoice in the source; one row per customer
   per snapshot for the lifecycle analysis; one row per day for the revenue drivers.
 - **Weather:** daily maximum temperature, rain and sunshine for London. 92% of order lines
@@ -141,7 +143,7 @@ both ways shows whether the conclusion depends on them.
   customers' weather, not a measure of it.
 - **Bank holidays:** England.
 - **Known data issues, handled by written rules in the cleaning step:** the two source sheets
-  overlap on 1 to 9 December 2010; exact duplicate rows; missing customer IDs; cancellations;
+  overlap on 1 to 9 December Y1; exact duplicate rows; missing customer IDs; cancellations;
   non-product stock codes; bad-debt adjustments; zero and negative prices; partial first and
   last quarters.
 
@@ -166,9 +168,9 @@ Each number is worked out from the dataset profile before the conversion script 
 script's output is a test, not just a result.
 
 - **CSV row count after removing the sheet overlap: 1,044,848.**
-  Sheet `Year 2009-2010` has 525,461 rows and sheet `Year 2010-2011` has 541,910. The week of
-  1 to 9 December 2010 is in both sheets (22,523 rows). Sheet 1 keeps it, and sheet 2 is used
-  only from 2010-12-10: 525,461 + 541,910 - 22,523 = 1,044,848.
+  The first sheet has 525,461 rows and the second has 541,910. The week of
+  1 to 9 December Y1 is in both sheets (22,523 rows). Sheet 1 keeps it, and sheet 2 is used
+  only from 10 December Y1: 525,461 + 541,910 - 22,523 = 1,044,848.
 - **Exact duplicate rows do not change this number.** Only the sheet overlap is removed at this
   stage; duplicates are a real source problem and stay in the source database, to be handled
   by a written rule in the cleaning step.
@@ -197,8 +199,8 @@ Type choices that matter:
 
 **Load decisions:**
 
-- **P1. The sheet overlap is removed while converting to CSV.** 1 to 9 December 2010 is in both
-  yearly sheets; sheet 2 is used only from 2010-12-10. The overlap comes from how the source
+- **P1. The sheet overlap is removed while converting to CSV.** 1 to 9 December Y1 is in both
+  yearly sheets; sheet 2 is used only from 10 December Y1. The overlap comes from how the source
   file was split into two sheets, not from the shop's database, which holds each order once.
 - **P2. `line_id` as the row identity**, for the reason above.
 - **Backslashes are ordinary text** (`ESCAPED BY ''`): 12 descriptions contain one, and MySQL's
@@ -214,7 +216,7 @@ out in Python first, so two separate tools have to agree. All 19 pass, including
 | Rows loaded | 1,044,848 |
 | Total quantity x price | 18,909,762.118 GBP, equal to the Python checksum |
 | Missing customer IDs | 235,287, all `NULL`, none 0 |
-| Date range | 2009-12-01 07:45 to 2011-12-09 12:50 |
+| Date range | 1 Dec Y0 07:45 to 9 Dec Y2 12:50 |
 | Cancellation lines, bad-debt lines, exact duplicates | 19,165, 6 and 11,812, all still in |
 
 **Known difference for the reconciliation:** MySQL counts 5,132 distinct stock codes, Python
@@ -437,7 +439,7 @@ customers stay loyal on their own", and hypothesis H1.
 
 **Decisions:**
 
-- **Snapshots** (D2): 2010-12-31, 2011-03-31, 2011-06-30 and 2011-09-30, each looking back 12
+- **Snapshots** (D2): 31 Dec Y1, 31 Mar Y2, 30 Jun Y2 and 30 Sep Y2, each looking back 12
   months, so every snapshot holds one full Christmas.
 - **Seven groups from recency and frequency, with fixed rules** (D1, C1). Recency: recent (90 days
   or less since the last order), cooling (91 to 180), quiet (181 to 365). Frequency: orders
@@ -479,7 +481,7 @@ rejected below 60%; in between, it holds only in part. (No campaign data exists,
 own" means "as observed".)
 
 **The Christmas trap:** the 12-month window keeps Christmas out of frequency and spend, but not
-out of recency (median days since the last order: 66 at 2010-12-31, 122 at 2011-03-31). The
+out of recency (median days since the last order: 66 at 31 Dec Y1, 122 at 31 Mar Y2). The
 main result therefore uses the two non-Christmas moves (March to June, June to September); the
 December-to-March move is reported with that warning.
 
@@ -492,15 +494,15 @@ December-to-March move is reported with that warning.
 
   | Snapshot | Active customers | With 2+ orders | Repeat purchase rate |
   |---|---|---|---|
-  | 2010-12-31 | 4,205 | 2,793 | 66.4% |
-  | 2011-03-31 | 4,318 | 2,747 | 63.6% |
-  | 2011-06-30 | 4,313 | 2,762 | 64.0% |
-  | 2011-09-30 | 4,363 | 2,760 | 63.3% |
+  | 31 Dec Y1 | 4,205 | 2,793 | 66.4% |
+  | 31 Mar Y2 | 4,318 | 2,747 | 63.6% |
+  | 30 Jun Y2 | 4,313 | 2,762 | 64.0% |
+  | 30 Sep Y2 | 4,363 | 2,760 | 63.3% |
 
 - Per snapshot, the groups' spend adds up to the fact table's known-customer revenue in that
   12-month window, exactly.
 - 184 customers carry the large-order flag, at every snapshot. *Corrected before running:*
-  some of the 184 place their first order after December 2010, so they cannot be in the early
+  some of the 184 place their first order after December Y1, so they cannot be in the early
   snapshots. The check became "184 flagged customers in total, and no customer's flag changes
   between snapshots".
 - Every move between two snapshots starts and ends in a group: the movement table adds up to the
@@ -514,12 +516,12 @@ Built by `databricks/05_customer_lifecycle.py` (tables `gold_customer_snapshots`
 matched: active customers and repeat customers at all four snapshots, spend adding up to the
 fact table, every customer in exactly one group, every move accounted for.
 
-**The group to protect: Champions.** About 700 to 800 customers (on 2011-09-30, 14% of all
+**The group to protect: Champions.** About 700 to 800 customers (on 30 Sep Y2, 14% of all
 customers in the snapshot and 17% of active ones) bring 59% to 64% of 12-month spend at every snapshot.
 
 ![Champions are 14% of customers and bring 63% of spend](docs/charts/lifecycle_customers_vs_spend.png)
 
-| Group, 2011-09-30 | Customers | Share | 12-month spend | Share |
+| Group, 30 Sep Y2 | Customers | Share | 12-month spend | Share |
 |---|---|---|---|---|
 | Champions | 734 | 13.6% | £5,009,479 | 62.9% |
 | Loyal | 972 | 18.0% | £1,331,765 | 16.7% |
@@ -529,12 +531,12 @@ customers in the snapshot and 17% of active ones) bring 59% to 64% of 12-month s
 | Dormant | 946 | 17.5% | £317,817 | 4.0% |
 | Lapsed | 1,049 | 19.4% | -£4,347 | 0.0% |
 
-**The team's belief holds only in part.** Of the 681 Champions on 2011-03-31, 501 (73.6%) were
+**The team's belief holds only in part.** Of the 681 Champions on 31 Mar Y2, 501 (73.6%) were
 still Champions six months later: just under the 75% bar set beforehand, so one in four was not.
-Over the six months that include Christmas (from 2010-12-31) it was 66.9%.
+Over the six months that include Christmas (from 31 Dec Y1) it was 66.9%.
 
 **H1 (restated) is supported: a Champion's first step down is an early warning.** Of the 138
-Champions who dropped one step between March and June 2011, by September 58 (42%) had fallen
+Champions who dropped one step between March and June Y2, by September 58 (42%) had fallen
 further and 42 (30%) had climbed back. Over Christmas the gap is wider: 110 (47%) fell further,
 71 (30%) came back.
 
@@ -584,7 +586,7 @@ came back; 73.4% still Champions).
 
 **Limitations:** no campaign data, so nothing here shows what contact changes; the four
 12-month windows overlap, so consecutive snapshots are not independent; the data starts on
-2009-12-01, so a few "New" customers at the first snapshot may have bought before; guest
+1 December Y0, so a few "New" customers at the first snapshot may have bought before; guest
 orders (13.6% of revenue) cannot be followed over time; the group thresholds are fixed rules
 chosen from the profile, not optimised.
 
@@ -642,8 +644,8 @@ weather", and hypothesis H2 (season and weekday move daily revenue far more than
 Analysis in [`analysis/06_revenue_drivers.ipynb`](analysis/06_revenue_drivers.ipynb) (outputs
 saved, readable on GitHub). Every expected count matched: 603 trading days, 25 months, every day
 predicted once by models that never saw its month. One change from the plan, stated in the
-notebook: "year" enters as a straight-line trend, because December 2009 is the only month of 2009
-and a 2009 term cannot be estimated when that month is left out. The main error measure (MAPE)
+notebook: "year" enters as a straight-line trend, because the opening December (Y0) is the only month of
+its year and a Y0 term cannot be estimated when that month is left out. The main error measure (MAPE)
 was named in the notebook before the results were printed; the verdict is given on two measures.
 
 **H2 holds, by the rule written beforehand.** The calendar cuts the out-of-sample error by 15.1
@@ -766,8 +768,8 @@ grader can recognise it):
 | Question | Correct answer | Likely wrong answer, and why |
 |---|---|---|
 | R05 customers who placed an order | 5,852 | 5,875 or 5,876: counts the customer table, including those who only cancelled, or the guest row |
-| R04 customers who ordered in 2011 | 4,213 | 4,231: counts the guest row and customers who only cancelled |
-| R14 average daily revenue in 2011 | £31,625 | £26,278: averages over all 343 calendar days, closed days included |
+| R04 customers who ordered in Y2 | 4,213 | 4,231: counts the guest row and customers who only cancelled |
+| R14 average daily revenue in Y2 | £31,625 | £26,278: averages over all 343 calendar days, closed days included |
 | R10 repeat purchase rate | 63.26% | 63.54% (the other population) or both rows side by side |
 | R12 customers who moved down | 1,630 | another snapshot pair, or all pairs added up |
 | R17 share of revenue outside the UK | 14.57% | 14.25%: uses the customer's home country |
@@ -807,13 +809,13 @@ beforehand: rule questions rose 35 points (the bar was 20) and simple questions 
   net revenue by all invoices, cancellations included, for an average order value of £422
   instead of £506.
 - **The shop is closed on some days** (R14, R19). Daily averages included Saturdays, bank
-  holidays and Christmas week: £26,278 instead of £31,625 a day in 2011.
+  holidays and Christmas week: £26,278 instead of £31,625 a day in Y2.
 - **Two populations in one table** (R07, R10). Genie returned both rows (all customers, and
   without large-order customers) and either listed both or led with the wrong one.
 - **The eighth was a simple question** (S03): Genie found the EU countries with a text match on
   "EU", which also matches the region "Europe outside the EU": 23 instead of 19.
 
-The wrong answers sounded as sure as the right ones ("The average daily revenue in 2011 was
+The wrong answers sounded as sure as the right ones ("The average daily revenue in [Y2] was
 26,277.63"), so the text gives a reader no warning; only the SQL does. Of the seven failures
 predicted beforehand, four happened (R05, R10 and R14 with exactly the predicted number, R04 one
 off); R12, R17 and R20 were answered correctly, and R06, R07 and R19 failed without being
@@ -935,11 +937,15 @@ yours needs a password, add `-p` to each `mysql` command; never commit a passwor
 
 ## Data source
 
-- **Order data:** Chen, D. (2012). *Online Retail II* [Dataset]. UCI Machine Learning
+- **Order data:** Chen, D. *Online Retail II* [Dataset]. UCI Machine Learning
   Repository. [https://doi.org/10.24432/C5CG6D](https://doi.org/10.24432/C5CG6D). Licence
   CC BY 4.0. Download the zip from the
   [dataset page](https://archive.ics.uci.edu/dataset/502/online+retail+ii) and unzip it into
   `data/raw/` (the file is not in this repo).
+- **Dates in this project's reports:** years are labelled instead of named. Y0 is the opening
+  December (the first month of data), Y1 the first full year, Y2 the final year, which ends in
+  early December. Reconciliation files number the days (Day 1 is the first day of data). The
+  source file, the code and the Genie test questions keep the calendar dates.
 - **Weather:** [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api),
   free, no key needed.
 - **Bank holidays:** the [`holidays`](https://pypi.org/project/holidays/) Python package,

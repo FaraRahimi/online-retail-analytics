@@ -1,8 +1,8 @@
 # Memo: where to spend the retention budget, when to time campaigns, and what the team can ask the data itself
 
-**To:** Head of E-commerce · **From:** Data analyst · **Data:** 1,021,268 product order lines,
-1 December 2009 to 9 December 2011, checked line by line against the source database
-(0 unexplained differences).
+**To:** Head of E-commerce · **From:** Data analyst · **Data:** 1,021,268 product order lines
+over 24 months of trading (two Christmas seasons), checked line by line against the source
+database (0 unexplained differences). Source, and how years are labelled (Y1, Y2): the README's Data source section.
 
 ## The answer in three lines
 
@@ -17,8 +17,9 @@
 
 ## 1. Customers: protect Champions, fix Loyal, follow up Christmas newcomers
 
-- **Champions are 14% of customers and bring 63% of 12-month spend** (734 customers, £5.0M, to
-  September 2011). Of those in the top group in March 2011, 74% were still there in September:
+- **Champions are 14% of customers and bring 63% of 12-month spend** (734 customers, £5.0M, in
+  the 12 months to the latest snapshot, end of September). Of those in the top group six months
+  earlier, 74% were still there in September:
   the belief that they stay on their own holds only in part.
 - **A Champion's first step down is an early warning.** Of 138 who dropped one group, 58 fell
   further by the next quarter and only 42 came back.

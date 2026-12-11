@@ -2,7 +2,7 @@ round,id,correct,failure_type,note
 1,S01,yes,,
 1,S02,yes,,
 1,S03,no,wrong filter or date,"matched region with ILIKE '%EU%', which also catches 'Europe outside the EU': 23 instead of 19"
-1,S04,yes,,"right (November 2011), shown as year and month in two columns, which the automatic check cannot read"
+1,S04,yes,,"right (November, Y2), shown as year and month in two columns, which the automatic check cannot read"
 1,S05,yes,,
 1,S06,yes,,
 1,S07,yes,,

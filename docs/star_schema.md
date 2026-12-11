@@ -29,8 +29,8 @@ erDiagram
         date date PK
         int year
         int quarter
-        string year_quarter "Q4 2010"
-        string year_month "2010-12"
+        string year_quarter "Q4 yyyy"
+        string year_month "yyyy-mm"
         int day_of_week "1 = Monday"
         boolean is_trading_day
         boolean is_partial_quarter

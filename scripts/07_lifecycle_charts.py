@@ -89,7 +89,7 @@ ax.legend(loc="lower right", frameon=False, labelcolor=TEXT)
 fig.suptitle(f"Champions are {cust_share[0]:.0f}% of customers and bring {spend_share[0]:.0f}% of spend",
              x=0.02, ha="left", fontsize=12, fontweight="bold")
 fig.tight_layout(rect=(0, 0, 1, 0.9))
-fig.text(0.02, 0.905, "Customer groups on 2011-09-30, spend over the 12 months before", color=TEXT_2, fontsize=9.5)
+fig.text(0.02, 0.905, "Customer groups on 30 Sep Y2 (the latest snapshot), spend over the 12 months before", color=TEXT_2, fontsize=9.5)
 fig.savefig(OUT / "lifecycle_customers_vs_spend.png")
 plt.close(fig)
 print(f"Wrote {OUT / 'lifecycle_customers_vs_spend.png'}")
@@ -121,7 +121,7 @@ ax.set_xlim(0, max(counts) * 1.25)
 fig.suptitle(f"Of {dropped} Champions who dropped one step, more fell further than came back",
              x=0.02, ha="left", fontsize=12, fontweight="bold")
 fig.tight_layout(rect=(0, 0, 1, 0.88))
-fig.text(0.02, 0.885, "Champions in March 2011 who had dropped one step by June: their group in September",
+fig.text(0.02, 0.885, "Champions in March Y2 who had dropped one step by June: their group in September",
          color=TEXT_2, fontsize=9.5)
 fig.savefig(OUT / "lifecycle_champion_drops.png")
 plt.close(fig)

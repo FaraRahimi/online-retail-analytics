@@ -14,7 +14,7 @@ Latest run: `scripts/06_reconcile.py`, 2026-12-10 (hops 1 to 4; hop 4, the star 
 | I-2 | MySQL vs silver, whole table | Distinct stock codes: 5,132 in MySQL, 5,131 in silver | 1 code | `47503J ` with a trailing space; MySQL keeps it apart | by design |
 | I-3 | Hop 2, bronze vs silver | Silver has 17,844 fewer rows than bronze and MySQL | 17,844 rows, £54,431.92 | Cleaning rules S1 to S4 | by design |
 | I-4 | Hop 3, silver vs gold | Gold has 739 days, silver 604 | 135 days | Gold holds every calendar day; the shop was closed on the others | by design |
-| I-5 | Excel to CSV (Phase 1) | Stacking the two sheets gave 1,067,371 rows instead of 1,044,848 | 22,523 rows | 1 to 9 Dec 2010 is in both sheets | fixed |
+| I-5 | Excel to CSV (Phase 1) | Stacking the two sheets gave 1,067,371 rows instead of 1,044,848 | 22,523 rows | 1 to 9 Dec Y1 is in both sheets | fixed |
 | I-6 | MySQL to Parquet (Phase 2) | Prices arrived as floats instead of exact decimals | every row | `pandas.read_sql` turns decimals into floats by default | fixed |
 
 ## I-1. Stock codes that differ only in letter case
@@ -71,10 +71,10 @@ of 4,434 comparisons match.
 
 ## I-5. The two Excel sheets overlap (fixed)
 
-**Cause:** the UCI file splits one database into two yearly sheets, and 1 to 9 December 2010 is
+**Cause:** the UCI file splits one database into two yearly sheets, and 1 to 9 December Y1 is
 in both: 22,523 rows and the same 1,088 invoices, twice.
 
-**Fix:** decision P1. `scripts/01_xlsx_to_csv.py` keeps sheet 2 only from 2010-12-10 and stops
+**Fix:** decision P1. `scripts/01_xlsx_to_csv.py` keeps sheet 2 only from 10 December Y1 and stops
 with an error if the result is not 1,044,848 rows.
 
 ## I-6. Exact prices became floats in the extract (fixed)
@@ -93,5 +93,5 @@ which is what makes the exact, no-tolerance comparison in this reconciliation po
 A reconciliation that only ever reports "match" has not been tested. `python
 scripts/06_reconcile.py --self-test` reads bronze through a copy with two planted errors: one
 row deleted (line 500000) and one price raised by £0.001 (line 1). Result of the latest run:
-both caught, as unexplained rows on the right days, to the third decimal (2009-12-01 revenue
-+0.012, which is 12 units × £0.001; 2010-11-29 one order line, one unit and £1.28 missing).
+both caught, as unexplained rows on the right days, to the third decimal (Day 1 revenue
++0.012, which is 12 units × £0.001; Day 364 one order line, one unit and £1.28 missing).

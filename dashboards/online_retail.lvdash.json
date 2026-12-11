@@ -4,7 +4,8 @@
       "name": "ds_monthly",
       "displayName": "Revenue by month",
       "queryLines": [
-        "SELECT DATE_TRUNC('MONTH', date) AS month, SUM(gross_sales) AS gross_sales,\n",
+        "SELECT CONCAT(DATE_FORMAT(DATE_TRUNC('MONTH', date), 'MMM'), ' Y', YEAR(date) - 2009) AS month,\n",
+        "SUM(gross_sales) AS gross_sales,\n",
         "SUM(net_revenue) AS net_revenue\n",
         "FROM workspace.online_retail.gold_daily_revenue GROUP BY 1\n"
       ]
@@ -42,14 +43,15 @@
       "name": "ds_segments",
       "displayName": "Customers per group and snapshot",
       "queryLines": [
-        "SELECT DATE_FORMAT(snapshot_date, 'MMM yyyy') AS snapshot, snapshot_date, segment,\n",
-        "COUNT(*) AS customers, SUM(spend) AS spend\n",
-        "FROM workspace.online_retail.gold_customer_snapshots GROUP BY ALL\n"
+        "SELECT CONCAT('Snapshot ', DENSE_RANK() OVER (ORDER BY snapshot_date), ' (',\n",
+        "DATE_FORMAT(snapshot_date, 'MMM'), ' Y', YEAR(snapshot_date) - 2009, ')') AS snapshot, *\n",
+        "FROM (SELECT snapshot_date, segment, COUNT(*) AS customers, SUM(spend) AS spend\n",
+        "FROM workspace.online_retail.gold_customer_snapshots GROUP BY ALL)\n"
       ]
     },
     {
       "name": "ds_latest",
-      "displayName": "Customer headline numbers, September 2011",
+      "displayName": "Customer headline numbers, latest snapshot",
       "queryLines": [
         "SELECT COUNT_IF(s.is_active) AS active_customers,\n",
         "COUNT_IF(s.segment = 'Champions') AS champions,\n",
@@ -65,8 +67,8 @@
       "name": "ds_retention",
       "displayName": "Group retention (KPI 3)",
       "queryLines": [
-        "SELECT segment, CONCAT(DATE_FORMAT(from_snapshot, 'MMM yyyy'), ' to ',\n",
-        "DATE_FORMAT(to_snapshot, 'MMM yyyy')) AS move,\n",
+        "SELECT segment, CONCAT(DATE_FORMAT(from_snapshot, 'MMM'), ' Y', YEAR(from_snapshot) - 2009, ' to ',\n",
+        "DATE_FORMAT(to_snapshot, 'MMM'), ' Y', YEAR(to_snapshot) - 2009) AS move,\n",
         "customers, retention_rate\n",
         "FROM workspace.online_retail.gold_segment_retention\n",
         "WHERE population = 'all customers' AND segment IN ('Champions', 'Loyal', 'At risk')\n",
@@ -77,8 +79,8 @@
       "name": "ds_paths",
       "displayName": "Where Champions went over two quarters",
       "queryLines": [
-        "SELECT CONCAT(DATE_FORMAT(start_snapshot, 'MMM yyyy'), ' to ',\n",
-        "DATE_FORMAT(end_snapshot, 'MMM yyyy')) AS period, outcome, customers\n",
+        "SELECT CONCAT(DATE_FORMAT(start_snapshot, 'MMM'), ' Y', YEAR(start_snapshot) - 2009, ' to ',\n",
+        "DATE_FORMAT(end_snapshot, 'MMM'), ' Y', YEAR(end_snapshot) - 2009) AS period, outcome, customers\n",
         "FROM workspace.online_retail.gold_champion_paths\n",
         "WHERE population = 'all customers' AND outcome <> 'stayed Champions twice'\n"
       ]
@@ -130,7 +132,7 @@
               "lines": [
                 "## Revenue\n",
                 "\n",
-                "Net revenue = product sales minus cancellations, in pounds. 1 December 2009 to 9 December 2011 (December 2011 is a part month). The shop is closed on Saturdays, bank holidays and 24 to 31 December."
+                "Net revenue = product sales minus cancellations, in pounds. 1 December Y0 to 9 December Y2 (Y0 = the opening December, Y1 = the first full year, Y2 = the final year; the last December is a part month). The shop is closed on Saturdays, bank holidays and 24 to 31 December."
               ]
             }
           },
@@ -371,7 +373,37 @@
                 "x": {
                   "fieldName": "month",
                   "scale": {
-                    "type": "temporal"
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Dec Y0",
+                        "Jan Y1",
+                        "Feb Y1",
+                        "Mar Y1",
+                        "Apr Y1",
+                        "May Y1",
+                        "Jun Y1",
+                        "Jul Y1",
+                        "Aug Y1",
+                        "Sep Y1",
+                        "Oct Y1",
+                        "Nov Y1",
+                        "Dec Y1",
+                        "Jan Y2",
+                        "Feb Y2",
+                        "Mar Y2",
+                        "Apr Y2",
+                        "May Y2",
+                        "Jun Y2",
+                        "Jul Y2",
+                        "Aug Y2",
+                        "Sep Y2",
+                        "Oct Y2",
+                        "Nov Y2",
+                        "Dec Y2"
+                      ]
+                    }
                   },
                   "displayName": "Month"
                 },
@@ -589,12 +621,12 @@
               "encodings": {
                 "value": {
                   "fieldName": "active_customers",
-                  "displayName": "Active customers, Sep 2011"
+                  "displayName": "Active customers, 30 Sep Y2"
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Active customers, Sep 2011"
+                "title": "Active customers, 30 Sep Y2"
               }
             }
           },
@@ -629,12 +661,12 @@
               "encodings": {
                 "value": {
                   "fieldName": "champions",
-                  "displayName": "Champions, Sep 2011"
+                  "displayName": "Champions, 30 Sep Y2"
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "Champions, Sep 2011"
+                "title": "Champions, 30 Sep Y2"
               }
             }
           },
@@ -683,7 +715,7 @@
                 "showTitle": true,
                 "title": "Champions' share of spend",
                 "showDescription": true,
-                "description": "12 months to September 2011"
+                "description": "12 months to 30 Sep Y2, the latest snapshot"
               }
             }
           },
@@ -718,7 +750,7 @@
               "encodings": {
                 "value": {
                   "fieldName": "repeat_purchase_rate",
-                  "displayName": "Repeat purchase rate, Sep 2011",
+                  "displayName": "Repeat purchase rate, 30 Sep Y2",
                   "format": {
                     "type": "number-percent",
                     "decimalPlaces": {
@@ -730,7 +762,7 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Repeat purchase rate, Sep 2011",
+                "title": "Repeat purchase rate, 30 Sep Y2",
                 "showDescription": true,
                 "description": "Active customers with 2 or more orders in 12 months"
               }

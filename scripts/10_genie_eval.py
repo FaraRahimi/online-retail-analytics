@@ -151,6 +151,9 @@ def score():
 
     lines.append("# Genie test: results\n")
     lines.append("Written by `scripts/10_genie_eval.py score` from the saved answers and the hand review.\n")
+    lines.append("The questions and saved answers (`questions.csv`, `round*_answers.csv`) keep the calendar "
+                 "dates Genie was actually asked; the write-ups label years as Y1 (the first full year) "
+                 "and Y2 (the final year).\n")
     lines.append("| Question type | " + " | ".join(f"Round {r}" for r in ("1", "2") if (r, "simple") in acc) + " |")
     lines.append("|---|" + "---|" * len([r for r in ("1", "2") if (r, "simple") in acc]))
     for qtype, label in (("simple", "Simple (20)"), ("rule", "Business rule (20)")):
