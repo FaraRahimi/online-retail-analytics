@@ -935,22 +935,6 @@ yours needs a password, add `-p` to each `mysql` command; never commit a passwor
     Genie can answer the same question differently on another run, so your answers may differ
     slightly from the saved ones.
 
-## Data source
-
-- **Order data:** Chen, D. *Online Retail II* [Dataset]. UCI Machine Learning
-  Repository. [https://doi.org/10.24432/C5CG6D](https://doi.org/10.24432/C5CG6D). Licence
-  CC BY 4.0. Download the zip from the
-  [dataset page](https://archive.ics.uci.edu/dataset/502/online+retail+ii) and unzip it into
-  `data/raw/` (the file is not in this repo).
-- **Dates in this project's reports:** years are labelled instead of named. Y0 is the opening
-  December (the first month of data), Y1 the first full year, Y2 the final year, which ends in
-  early December. Reconciliation files number the days (Day 1 is the first day of data). The
-  source file, the code and the Genie test questions keep the calendar dates.
-- **Weather:** [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api),
-  free, no key needed.
-- **Bank holidays:** the [`holidays`](https://pypi.org/project/holidays/) Python package,
-  England.
-
 ## Project structure
 
 ```
@@ -996,3 +980,14 @@ data/raw/              the downloaded dataset and the CSV (gitignored)
 data/export/           the Parquet files sent to Databricks (gitignored)
 requirements.txt       the Python packages and versions
 ```
+
+## Data source
+
+- **Order data:** [*Online Retail II*](https://doi.org/10.24432/C5CG6D) (D. Chen), UCI Machine
+  Learning Repository, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  [Download it](https://archive.ics.uci.edu/dataset/502/online+retail+ii) and unzip it into
+  `data/raw/` (the file is not in this repo).
+- **Weather:** [Open-Meteo](https://open-meteo.com/en/docs/historical-weather-api). **Bank
+  holidays:** the [`holidays`](https://pypi.org/project/holidays/) package, England.
+- **Dates in the reports:** Y0 is the opening December, Y1 the first full year, Y2 the final
+  year; Day 1 is the first day of data. The code and the Genie test questions keep calendar dates.
